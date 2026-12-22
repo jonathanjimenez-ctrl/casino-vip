@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="theme-color" content="#141414" />
-<title>Casino VIP v1.14</title>
+<title>Casino VIP v1.10</title>
 <style>
   :root {
     --bg: #141414;
@@ -207,7 +207,7 @@
 <body>
   <header>
     <div class="logo"></div>
-    <h1>CASINO VIP <small>v1.14</small></h1>
+    <h1>CASINO VIP <small>v1.10</small></h1>
     <div id="srv-status" class="pill" style="margin-left:auto">conectando…</div>
   </header>
 
@@ -245,6 +245,58 @@
         <input type="text" id="ent-ref-input" placeholder="VIPXXXXXX" />
         <button class="btn" id="ent-ref-ok">Continuar al registro</button>
         <button class="btn secondary" id="ent-ref-volver" style="margin-top:8px">Volver</button>
+      </div>
+
+      <!-- v1.15: FORMULARIO DE REGISTRO (atomico - las 24 palabras se generan al enviar) -->
+      <div class="card" id="r15-form" style="display:none">
+        <h2>Crear mi cuenta</h2>
+        <p class="muted">Rellena todo y al enviar se crea tu wallet automáticamente. Las 24 palabras se te mostrarán UNA vez al final para que las guardes.</p>
+        <label for="r15-ref">ID de referenciador (obligatorio)</label>
+        <input type="text" id="r15-ref" maxlength="10" placeholder="VIPXXXXXX" />
+        <label for="r15-email">Email</label>
+        <input type="email" id="r15-email" placeholder="tu@correo.com" autocomplete="email" />
+        <label for="r15-clave">Clave de seguridad (mín. 8 caracteres)</label>
+        <input type="password" id="r15-clave" placeholder="••••••••" autocomplete="new-password" />
+        <p class="muted" style="font-size:11px;margin-top:-4px">La clave NO se guarda: sirve para verificar tu identidad (palabra 25) y recuperar tu cuenta.</p>
+        <label for="r15-pista">Pista para recuperar (1–200 caracteres)</label>
+        <input type="text" id="r15-pista" maxlength="200" placeholder="Ej: el nombre de mi primera mascota + año" />
+        <button class="btn" id="r15-go">Crear mi cuenta</button>
+        <button class="btn secondary" id="r15-volver" style="margin-top:8px">Volver</button>
+      </div>
+      <div class="card" id="r15-palabras-box" style="display:none">
+        <h2>¡Cuenta creada! Tus 24 palabras (solo se muestran UNA vez)</h2>
+        <p class="muted">Escríbelas en papel y guárdalas. Con ellas y tu clave de seguridad recuperas tu wallet en cualquier dispositivo.</p>
+        <div id="r15-palabras-grid" style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px"></div>
+        <p class="muted" style="margin-top:10px">Tu wallet:</p>
+        <div class="addr mono" id="r15-addr"></div>
+        <label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px;cursor:pointer">
+          <input type="checkbox" id="r15-confirm" />
+          <span style="font-size:13px">Confirmo que anoté las 24 palabras en papel.</span>
+        </label>
+        <button class="btn" id="r15-done" disabled style="margin-top:10px">Entrar a mi wallet</button>
+      </div>
+
+      <!-- v1.15: RECUPERAR con OTP (3 minutos) -->
+      <div class="card" id="rec15-box" style="display:none">
+        <h2>Recuperar mi cuenta</h2>
+        <p class="muted">Introduce tu email: si existe en el sistema, recibirás tu pista y un código de recuperación (caduca en 3 minutos).</p>
+        <label for="rec15-email">Email</label>
+        <input type="email" id="rec15-email" placeholder="tu@correo.com" />
+        <button class="btn" id="rec15-send">Enviar pista y código</button>
+        <div id="rec15-paso2" style="display:none">
+          <label for="rec15-otp">Código recibido (6 dígitos)</label>
+          <input type="text" id="rec15-otp" inputmode="numeric" maxlength="6" placeholder="123456" />
+          <label for="rec15-clave">Tu clave de seguridad</label>
+          <input type="password" id="rec15-clave" placeholder="••••••••" autocomplete="off" />
+          <button class="btn" id="rec15-validar">Validar y recuperar</button>
+        </div>
+        <div id="rec15-ok" style="display:none">
+          <p class="muted">Cuenta recuperada. Tus 24 palabras:</p>
+          <textarea id="rec15-palabras" readonly style="width:100%;height:70px;word-break:break-all;font-family:monospace;font-size:12px;background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:10px;padding:8px"></textarea>
+          <p class="muted" style="margin-top:8px" id="rec15-pista"></p>
+          <button class="btn" id="rec15-entrar" style="margin-top:10px">Entrar a mi wallet</button>
+        </div>
+        <button class="btn secondary" id="rec15-volver" style="margin-top:8px">Volver</button>
       </div>
     </section>
     <!-- ================= CREAR ================= -->
@@ -472,9 +524,9 @@
     </section>
   </main>
 
-  <footer>Casino VIP v1.14 · salas cara/sello · referidos · endpoint único</footer>
+  <footer>Casino VIP v1.10 · salas cara/sello · referidos · endpoint único</footer>
   <div id="toast" class="toast"></div>
   <script>window.__API_BASE__="https://api.criptocasino.vip/api/casino";</script>
-  <script type="module" src="app.js?v=114"></script>
+  <script type="module" src="app.js?v=117"></script>
 </body>
 </html>
