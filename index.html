@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#141414" />
+<title>Casino VIP v1.14</title>
+<style>
+  :root {
+    --bg: #141414;
+    --card: #1e1b16;
+    --card2: #26221a;
+    --gold: #e5a822;
+    --gold2: #f0c460;
+    --text: #efe9dd;
+    --muted: #a09884;
+    --bad: #e5484d;
+    --ok: #46a758;
+    --border: #3a3324;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, 'Segoe UI', Roboto, system-ui, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  main { flex: 1; width: 100%; max-width: 480px; margin: 0 auto; padding: 16px 16px 28px; }
+  header {
+    padding: 18px 16px 10px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    max-width: 480px;
+    margin: 0 auto;
+    width: 100%;
+  }
+  .logo {
+    width: 42px; height: 42px; flex: 0 0 42px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    display: grid; place-items: center;
+    border-radius: 12px;
+  }
+  .logo::before {
+    content: '';
+    width: 18px; height: 18px;
+    background: var(--gold);
+    transform: rotate(45deg);
+    border-radius: 3px;
+  }
+  h1 { font-size: 20px; margin: 0; letter-spacing: 0.5px; }
+  h1 small { color: var(--muted); font-weight: 500; }
+  .pill {
+    font-size: 11px; padding: 3px 10px; border-radius: 999px;
+    border: 1px solid var(--border); color: var(--muted);
+  }
+  .pill.ok { color: #7ee08a; border-color: #2b5136; }
+  .pill.bad { color: #ff9b9e; border-color: #6b2b2e; }
+  nav {
+    display: flex; gap: 6px;
+    max-width: 480px; margin: 8px auto 0; width: 100%;
+    padding: 0 16px;
+  }
+  nav button {
+    flex: 1;
+    background: var(--card);
+    color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 2px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    min-height: 44px;
+  }
+  nav button.active { background: var(--gold); color: #191307; border-color: var(--gold); }
+  section { display: none; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px;
+    margin-top: 14px;
+  }
+  .card h2 { font-size: 15px; margin: 0 0 10px; color: var(--gold2); }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 12px 0 5px; }
+  input[type="email"], input[type="text"], input[type="password"] {
+    width: 100%;
+    background: var(--card2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 10px;
+    padding: 12px;
+    font-size: 15px;
+    min-height: 44px;
+  }
+  input:focus { outline: 2px solid var(--gold); border-color: var(--gold); }
+  button.btn {
+    width: 100%;
+    background: var(--gold);
+    color: #191307;
+    font-weight: 700;
+    border: none;
+    border-radius: 10px;
+    padding: 13px;
+    font-size: 15px;
+    margin-top: 14px;
+    cursor: pointer;
+    min-height: 46px;
+  }
+  button.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.btn.secondary { background: var(--card2); color: var(--text); border: 1px solid var(--border); }
+  .btn-row { display: flex; gap: 8px; }
+  .btn-row .btn { margin-top: 14px; }
+  #words-grid, #a-words {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .word {
+    background: var(--card2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 8px;
+    font-size: 12.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .word span { color: var(--gold); margin-right: 6px; font-size: 10px; }
+  .muted { color: var(--muted); font-size: 13px; line-height: 1.5; }
+  .mono { font-family: ui-monospace, Menlo, monospace; font-size: 12px; word-break: break-all; }
+  .kv { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; font-size: 13px; border-bottom: 1px dashed var(--border); }
+  .kv:last-child { border-bottom: none; }
+  .kv span { color: var(--muted); }
+  .kv b { text-align: right; }
+  .hintbox {
+    background: #2b2415;
+    border: 1px solid #5a4413;
+    border-radius: 10px;
+    padding: 12px;
+    margin-top: 10px;
+    font-size: 14px;
+  }
+  .demo-note { font-size: 11px; color: var(--gold2); margin-top: 6px; }
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: calc(20px + env(safe-area-inset-bottom));
+    transform: translateX(-50%) translateY(20px);
+    background: #2b2620;
+    border: 1px solid var(--gold);
+    color: var(--text);
+    padding: 10px 16px;
+    border-radius: 12px;
+    font-size: 13px;
+    opacity: 0;
+    pointer-events: none;
+    transition: all 0.25s;
+    max-width: 92vw;
+    z-index: 50;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .toast.bad { border-color: var(--bad); }
+  .checkline { display: flex; align-items: flex-start; gap: 10px; margin-top: 14px; font-size: 13px; color: var(--text); }
+  .checkline input { margin-top: 3px; }
+  .addr {
+    background: var(--card2);
+    border: 1px solid var(--gold);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-family: ui-monospace, Menlo, monospace;
+    font-size: 12px;
+    word-break: break-all;
+    color: var(--gold2);
+  }
+  a.dl {
+    display: block;
+    text-align: center;
+    background: var(--card2);
+    border: 1px solid var(--gold);
+    color: var(--gold2);
+    text-decoration: none;
+    border-radius: 10px;
+    padding: 12px;
+    font-weight: 700;
+    margin-top: 10px;
+    min-height: 46px;
+    line-height: 24px;
+  }
+  footer {
+    text-align: center;
+    color: var(--muted);
+    font-size: 11px;
+    padding: 12px 0 calc(14px + env(safe-area-inset-bottom));
+    margin-top: auto;
+  }
+  ul.help { padding-left: 18px; font-size: 13px; color: var(--muted); line-height: 1.7; }
+</style>
+</head>
+<body>
+  <header>
+    <div class="logo"></div>
+    <h1>CASINO VIP <small>v1.14</small></h1>
+    <div id="srv-status" class="pill" style="margin-left:auto">conectando…</div>
+  </header>
+
+  <nav id="tabs-principal" style="display:none">
+    <button id="tab-crear" class="active">Crear</button>
+    <button id="tab-acceso">Acceso</button>
+    <button id="tab-salas">Salas</button>
+    <button id="tab-referidos">Referidos</button>
+    <button id="tab-recuperar">Recuperar</button>
+    <button id="tab-info">Info</button>
+  </nav>
+
+  <main>
+    <!-- ================= ENTRADA (v1.14: sin sesion SOLO esto visible) ================= -->
+    <section id="view-entrada">
+      <div class="card" id="ent-welcome">
+        <h2>Bienvenido a CASINO VIP</h2>
+        <p class="muted">Regístrate o entra con tu clave privada. Todo el descifrado ocurre en tu dispositivo: tu clave nunca viaja al servidor.</p>
+        <button class="btn" id="ent-registrarme">Registrarme</button>
+        <button class="btn secondary" id="ent-login" style="margin-top:8px">Iniciar sesión con clave privada</button>
+      </div>
+      <div class="card" id="ent-login-box" style="display:none">
+        <h2>Iniciar sesión con clave privada</h2>
+        <p class="muted">Se deriva tu dirección LOCALMENTE y se comprueba si está registrada. La clave privada nunca sale de este dispositivo.</p>
+        <label for="l-priv">Clave privada</label>
+        <input type="password" id="l-priv" placeholder="0x… (64 caracteres hex)" autocomplete="off" />
+        <button class="btn" id="l-entrar">Entrar</button>
+        <button class="btn secondary" id="l-volver" style="margin-top:8px">Volver</button>
+        <div id="l-msg" class="muted" style="margin-top:8px"></div>
+      </div>
+      <div class="card" id="ent-ref-box" style="display:none">
+        <h2>Registro con referenciador</h2>
+        <p class="muted">Para crear tu wallet necesitas el ID de quien te invitó (VIPXXXXXX). Si viniste desde un enlace de invitación, ya lo tenemos guardado.</p>
+        <label for="ent-ref-input">ID de referenciador</label>
+        <input type="text" id="ent-ref-input" placeholder="VIPXXXXXX" />
+        <button class="btn" id="ent-ref-ok">Continuar al registro</button>
+        <button class="btn secondary" id="ent-ref-volver" style="margin-top:8px">Volver</button>
+      </div>
+    </section>
+    <!-- ================= CREAR ================= -->
+    <section id="view-crear">
+      <div class="card" id="step-gen">
+        <h2>Crear wallet nueva</h2>
+        <p class="muted">
+          Se generarán 24 palabras <b>en este dispositivo</b>. Son la única copia de tu
+          wallet: escríbelas en papel y guárdalas. Nadie más puede verlas ni
+          recuperarlas por ti.
+        </p>
+        <button class="btn" id="btn-gen">Generar mis 24 palabras</button>
+      </div>
+
+      <div class="card" id="step-words" style="display:none">
+        <h2>Tus 24 palabras</h2>
+        <div id="words-grid"></div>
+        <button class="btn secondary" id="btn-copy-words">Copiar las 24 palabras</button>
+        <div class="checkline">
+          <input type="checkbox" id="confirm-words" />
+          <label for="confirm-words" style="margin:0;color:var(--text)">
+            He anotado las 24 palabras en un lugar seguro y entiendo que si las pierdo
+            solo podré recuperar la wallet con mi email, pista y clave de seguridad.
+          </label>
+        </div>
+        <label for="c-ref">ID de referenciador (obligatorio)</label>
+        <input type="text" id="c-ref" maxlength="10" placeholder="VIPXXXXXX — quien te invitó" />
+        <p class="muted" style="font-size:11px;margin-top:-4px">Si viniste de un enlace de invitación ya se rellena solo. Sin referenciador no se puede crear la wallet (salvo la primera cuenta del sistema).</p>
+        <label for="c-email">Email</label>
+        <input type="email" id="c-email" placeholder="tu@correo.com" autocomplete="email" />
+        <label for="c-clave">Clave de seguridad (mín. 8 caracteres)</label>
+        <input type="password" id="c-clave" placeholder="••••••••" autocomplete="new-password" />
+        <label for="c-pista">Pista para recuperar (1–200 caracteres)</label>
+        <input type="text" id="c-pista" maxlength="200" placeholder="Ej: el nombre de mi primera mascota + año" />
+        <label for="c-ref">ID de referenciador (de quien te invitó)</label>
+      <input type="text" id="c-ref" maxlength="12" placeholder="VIPXXXXXX — se rellena solo si entraste desde un enlace" />
+      <button class="btn" id="c-submit" disabled>Cifrar y registrar wallet</button>
+        <p class="muted demo-note" style="margin-top:10px">
+          Se cifra con tu clave de seguridad (PBKDF2 + AES-GCM 256). El servidor solo
+          recibe el blob cifrado, tu email, la pista y la wallet pública.
+        </p>
+      </div>
+
+      <div class="card" id="step-done" style="display:none">
+        <h2>Wallet creada</h2>
+        <p class="muted">Tu wallet pública:</p>
+        <div class="addr" id="done-addr"></div>
+        <p class="muted" id="done-srv" style="margin-top:10px"></p>
+        <button class="btn secondary" id="btn-otra">Crear otra wallet</button>
+      </div>
+    </section>
+
+    <!-- ================= ACCESO ================= -->
+    <section id="view-acceso">
+      <div class="card">
+        <h2>Acceso con clave privada (local)</h2>
+        <div id="a-summary"></div>
+        <label for="a-clave">Clave de seguridad</label>
+        <input type="password" id="a-clave" placeholder="••••••••" />
+        <button class="btn" id="a-open" style="display:none">Abrir mi wallet</button>
+      </div>
+      <div class="card" id="a-result" style="display:none">
+        <h2>Wallet abierta</h2>
+        <p class="muted">Dirección pública:</p>
+        <div class="addr" id="a-addr"></div>
+        <button class="btn secondary" id="a-reveal" style="margin-top:12px">Mostrar las 24 palabras</button>
+        <div id="a-words" style="display:none"></div>
+        <button class="btn" id="a-wipe" style="background:#3a1d1f;color:#ffb4b6">Borrar del dispositivo</button>
+      </div>
+
+      <!-- v1.12 (22-Dic): ver/exportar clave privada con la clave de seguridad -->
+      <div class="card" id="a-priv-card">
+        <h2>Clave privada — ver o exportar</h2>
+        <p class="muted">Con tu clave de seguridad. El descifrado es LOCAL: la clave privada nunca viaja al servidor.</p>
+        <label for="x-clave">Clave de seguridad</label>
+        <input type="password" id="x-clave" placeholder="••••••••" autocomplete="off" />
+        <button class="btn" id="x-priv-btn">Ver clave privada</button>
+        <div id="x-priv-box" style="display:none">
+          <p class="muted" style="margin-top:12px">Dirección pública:</p>
+          <div class="addr mono" id="x-priv-addr"></div>
+          <p class="muted" style="margin-top:10px">Clave privada:</p>
+          <textarea id="x-priv-value" readonly style="width:100%;height:72px;word-break:break-all;font-family:monospace;font-size:12px;background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:10px;padding:8px"></textarea>
+          <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+            <button class="btn secondary" id="x-priv-copy">Copiar</button>
+            <button class="btn secondary" id="x-priv-share">Compartir</button>
+            <button class="btn secondary" id="x-priv-dl">Descargar .txt</button>
+            <button class="btn secondary" id="x-priv-hide">Ocultar</button>
+          </div>
+          <p class="muted" style="margin-top:8px;font-size:11px">Compartir abre los medios de tu móvil (WhatsApp, email…). Si no funciona, usa Copiar.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= RECUPERAR ================= -->
+    <section id="view-recuperar">
+      <div class="card">
+        <h2>Recuperar wallet — Paso 1</h2>
+        <p class="muted">Validamos tu email y te enviamos la pista por correo.</p>
+        <label for="r-email">Email</label>
+        <input type="email" id="r-email" placeholder="tu@correo.com" />
+        <button class="btn" id="r-step1-btn">Enviar pista</button>
+        <div id="r-hint-box" class="hintbox" style="display:none">
+          <div style="font-size:11px;color:var(--muted)">Estado del envío:</div>
+          <div id="r-hint-text" style="margin-top:6px"></div>
+          <div class="demo-note" id="r-demo-note"></div>
+        </div>
+        <details style="margin-top:12px">
+          <summary style="cursor:pointer;color:var(--muted);font-size:13px">¿Estás en otro móvil? Recibe la pista con un código</summary>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+            <button class="btn secondary" id="r-otp-send">Enviar código de verificación</button>
+            <input type="text" id="r-otp" inputmode="numeric" maxlength="6" placeholder="código de 6 dígitos" autocomplete="one-time-code" style="display:none" />
+            <button class="btn secondary" id="r-otp-verify" style="display:none">Validar código y mostrar pista</button>
+          </div>
+        </details>
+      </div>
+      <div class="card" id="r-step2" style="display:none">
+        <h2>Recuperar wallet — Paso 2</h2>
+        <p class="muted">
+          Confirma la pista (llegó a tu email) y descifra tu copia con la clave de seguridad.
+          Se verificará la coincidencia con la wallet pública antes de restaurar.
+        </p>
+        <label for="r-pista">Pista</label>
+        <input type="text" id="r-pista" placeholder="copia la pista aquí" />
+        <label for="r-clave">Clave de seguridad</label>
+        <input type="password" id="r-clave" placeholder="••••••••" />
+        <button class="btn" id="r-step2-btn">Validar y restaurar</button>
+      </div>
+      <div class="card" id="r-success" style="display:none">
+        <h2>Wallet recuperada</h2>
+        <p class="muted">Dirección pública:</p>
+        <div class="addr" id="r-addr"></div>
+        <p class="muted" id="r-final-note" style="margin-top:10px"></p>
+      </div>
+    </section>
+
+    <!-- ================= SALAS (cara o sello) ================= -->
+    <section id="view-salas">
+      <div class="card">
+        <h2>Salas Cara o Sello</h2>
+        <p class="muted">
+          Entras con VIPCOIN en una sala y eliges cara o cruz. El segundo jugador toma
+          automáticamente el lado opuesto. Cuando la sala se llena, se resuelve de forma
+          aleatoria verificable: el ganador recibe el 90% del bote.
+        </p>
+        <div id="salas-lista"></div>
+        <button class="btn secondary" id="salas-refresh">Actualizar salas</button>
+      </div>
+      <div class="card" id="sala-jugar" style="display:none">
+        <h2 id="sala-jugar-titulo">Entrar en sala</h2>
+        <div id="sala-jugar-info" class="muted mono"></div>
+        <div class="btn-row" id="sala-eleccion" style="display:none">
+          <button class="btn" id="elegir-cara">CARA</button>
+          <button class="btn" id="elegir-cruz" style="background:#5a5142;color:#efe9dd">CRUZ</button>
+        </div>
+        <div id="sala-opuesto" class="hintbox" style="display:none"></div>
+        <div id="s-clave-wrap">
+          <label for="s-clave">Clave de seguridad (para firmar localmente)</label>
+          <input type="password" id="s-clave" placeholder="••••••••" autocomplete="off" />
+        </div>
+        <div id="s-mem-box" style="display:none;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap">
+          <span class="muted" id="s-mem-estado" style="font-size:12px"></span>
+          <button class="btn secondary" id="s-olvidar" style="width:auto;padding:6px 12px;font-size:12px">Olvidar clave en memoria</button>
+        </div>
+        <button class="btn" id="sala-entrar" disabled>Confirmar entrada</button>
+        <div class="muted mono" id="sala-status" style="margin-top:10px"></div>
+      </div>
+      <div class="card">
+        <h2>Mis entradas y resultados</h2>
+        <div id="salas-mis"><p class="muted">Aún no has entrado en ninguna sala.</p></div>
+      </div>
+    </section>
+
+    <!-- ================= REFERIDOS ================= -->
+    <section id="view-referidos">
+      <div class="card" id="ref-no-reg" style="display:none">
+        <h2>Registro con referenciador</h2>
+        <p class="muted" id="ref-no-reg-msg"></p>
+        <label for="ref-input">ID de referenciador</label>
+        <input type="text" id="ref-input" maxlength="12" placeholder="VIPXXXXXX" />
+        <button class="btn" id="ref-guardar">Registrarme con este ID</button>
+      </div>
+      <div class="card" id="ref-panel" style="display:none">
+        <h2>Tu ID de referenciador</h2>
+        <div class="addr" id="ref-mi-id"></div>
+        <button class="btn secondary" id="ref-copiar-id">Copiar mi ID</button>
+        <h2 style="margin-top:14px">Enlace para recomendar</h2>
+        <div class="mono muted" id="ref-link" style="word-break:break-all"></div>
+        <button class="btn secondary" id="ref-copiar-link">Copiar enlace</button>
+        <h2 style="margin-top:14px">Tu cadena de referidos</h2>
+        <div id="ref-cadena"></div>
+        <h2 style="margin-top:14px">Puntos</h2>
+        <div id="ref-puntos"></div>
+      </div>
+    </section>
+
+    <!-- ================= INFO ================= -->
+    <section id="view-info">
+      <div class="card">
+        <h2>Descarga</h2>
+        <p class="muted">
+          Instala la app en Android: descarga el APK, permite «instalar apps de
+          orígenes desconocidos» y ábrela. En el primer arranque pega la URL del
+          servidor.
+        </p>
+        <a class="dl" href="casino-vip-v1.02.apk" download>Descargar APK v1.02 (funciona por http y https)</a>
+      </div>
+      <div class="card">
+        <h2>Endpoint único</h2>
+        <div class="kv"><span>URL</span><b class="mono" id="info-url"></b></div>
+        <div class="kv"><span>App</span><b class="mono">casino-vip / 1.00</b></div>
+        <div class="kv"><span>Acciones</span><b class="mono">ping · create_wallet · recover_hint · recover_otp_send · recover_otp · recover_validate</b></div>
+        <div class="kv"><span>Firma</span><b class="mono">HMAC-SHA256 + nonce + TLS</b></div>
+        <button class="btn secondary" id="info-ping-btn">Probar conexión</button>
+        <p class="muted mono" id="info-ping" style="margin-top:10px"></p>
+      </div>
+      <div class="card">
+        <h2>Seguridad</h2>
+        <ul class="help">
+          <li>Las 24 palabras y la clave privada se generan y se guardan cifradas en tu dispositivo.</li>
+          <li>El servidor nunca ve la frase semilla: solo el blob cifrado (zero-knowledge).</li>
+          <li>Cada petición lleva firma HMAC, nonce de un solo uso y ventana de tiempo.</li>
+          <li>TLS con pinning: en producción se fija por configuración de red nativa.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer>Casino VIP v1.14 · salas cara/sello · referidos · endpoint único</footer>
+  <div id="toast" class="toast"></div>
+  <script>window.__API_BASE__="https://wan-walks-administered-determine.trycloudflare.com/api/casino";</script>
+  <script type="module" src="app.js?v=114"></script>
+</body>
+</html>
