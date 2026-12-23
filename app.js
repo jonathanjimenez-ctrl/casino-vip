@@ -2973,6 +2973,16 @@ async function cvEntrarSalaV13() {
   function cvSesion15Set(obj) {
     try { localStorage.setItem('cv_sesion_priv', JSON.stringify(obj)); } catch (e) {}
   }
+  /* direccion desde clave privada (cop local: cvAddrDesdePriv vive en el IIFE v1.14) */
+  function cvAddrDesdePriv15(privHex) {
+    const hx = String(privHex || '').trim().replace(/^0x/i, '');
+    if (!/^[0-9a-fA-F]{64}$/.test(hx)) { throw new Error('formato: 0x + 64 caracteres hex'); }
+    const priv = u8(hx);
+    const pub = W9.getPublicKey(priv, false);
+    const addr = '0x' + FQ(m9(pub.slice(1)).slice(-20));
+    return { address: addr, privHex: '0x' + hx.toLowerCase() };
+  }
+
   function cvTiene() {
     const s = cvSesion15Get();
     if (s && s.palabras) return true;
@@ -3082,8 +3092,8 @@ async function cvEntrarSalaV13() {
       const txt = go.textContent;
       go.textContent = 'Creando wallet…';
       try {
-        const palabrasArr = Tq(Sq, 256);
-        const mnemonic = palabrasArr.join(' ');
+        const mnemonic = String(Tq(Sq, 256));
+        const palabrasArr = mnemonic.split(' ');
         const w = GY(mnemonic);
         const clave_hash = await cvSha256Hex(clave);
         const r = await SQ('registro_atomico', {
@@ -3124,7 +3134,7 @@ async function cvEntrarSalaV13() {
         const msg = $('l-msg');
         if (!priv) { fJ('Introduce tu clave privada.', !0); return; }
         let dir;
-        try { dir = cvAddrDesdePriv(priv); }
+        try { dir = cvAddrDesdePriv15(priv); }
         catch (e) { fJ('Clave privada invalida: ' + e.message, !0); return; }
         clon3.disabled = true;
         if (msg) msg.textContent = 'Comprobando registro…';
@@ -3159,6 +3169,7 @@ async function cvEntrarSalaV13() {
       link.addEventListener('click', function () {
         const w = $('ent-welcome'); if (w) w.style.display = 'none';
         const box = $('rec15-box'); if (box) box.style.display = 'block';
+      const lm = $('l-msg'); if (lm) lm.textContent = '';
       });
       welcome.appendChild(link);
     }
