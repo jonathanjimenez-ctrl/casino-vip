@@ -3212,3 +3212,43 @@ async function cvEntrarSalaV13() {
     });
   });
 })();
+
+/* =====================================================================
+   v1.17 (23-Dic 2026, Z.ai) — MENU SEGUN ORDENES 05:00/11:50 de Jonathan
+   CON SESION solo se ve lo necesario:
+     Mi Wallet (direccion + saldo VIPCOIN/KAIA + Exportar clave privada +
+     Cerrar sesion + Borrar) | CaraOSello | Referidos | Info
+   SIN SESION: solo entrada (Registrarme / Iniciar sesion / Recuperar).
+   La pestana Recuperar legacy se oculta SIEMPRE (la recuperacion nueva
+   va por email+OTP desde la entrada). Crear queda oculta siempre.
+   ===================================================================== */
+(function () {
+  function sesionActiva() {
+    try { const r = localStorage.getItem('cv_sesion_priv'); const s = r ? JSON.parse(r) : null; if (s && s.palabras) return true; } catch (e) {}
+    try { const b = JSON.parse(localStorage.getItem('cv_wallet_v1') || 'null'); if (b && b.blob) return true; } catch (e) {}
+    return false;
+  }
+  function aplicaMenu() {
+    const con = sesionActiva();
+    const tc = document.getElementById('tab-crear');
+    if (tc) tc.style.display = 'none';
+    const tr = document.getElementById('tab-recuperar');
+    if (tr) tr.style.display = 'none';
+    const ta = document.getElementById('tab-acceso');
+    if (ta) {
+      ta.style.display = con ? 'inline-block' : 'none';
+      if (con) ta.textContent = 'Mi Wallet';
+    }
+    const vr = document.getElementById('view-recuperar');
+    if (vr && !con) {
+      /* sin sesion la recuperacion va por la entrada (email+OTP) */
+      if (vr.style.display === 'block') {
+        vr.style.display = 'none';
+        const ve = document.getElementById('view-entrada');
+        if (ve) ve.style.display = 'block';
+      }
+    }
+  }
+  window.addEventListener('load', function () { aplicaMenu(); setTimeout(aplicaMenu, 1800); setTimeout(aplicaMenu, 4500); });
+  document.addEventListener('DOMContentLoaded', aplicaMenu);
+})();
