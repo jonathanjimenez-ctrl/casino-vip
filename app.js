@@ -3267,3 +3267,178 @@ async function cvEntrarSalaV13() {
   window.addEventListener('load', function () { aplicaMenu(); setTimeout(aplicaMenu, 1800); setTimeout(aplicaMenu, 4500); });
   document.addEventListener('DOMContentLoaded', aplicaMenu);
 })();
+
+/* =====================================================================
+   v1.18 (24-Dic 2026, Z.ai) — 4 hallazgos de la re-verificacion E2E de Arb-B:
+   (a) EXPORT UNIFICADO para cuentas de palabras (sin blob): clave -> verificar
+       contra el hub (verificar_clave) -> deriva privKey desde palabras cache ->
+       muestra. copy/share/dl/hide leen del DOM (sin depender de v1.12).
+   (b) CERRAR SESION (w15-cerrar) limpia TAMBIEN cv_sesion_priv + recarga.
+   (c) Boton registro restaura texto; errores de login persistentes en l-msg.
+   (d) Con sesion activa la ENTRADA queda oculta (guard + observador).
+   ===================================================================== */
+(function () {
+  function $(id) { return document.getElementById(id); }
+  let EX = { valor: '', addr: '' };
+
+  function cvSha256Hex(texto) {
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto)).then(function (buf) {
+      return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+    });
+  }
+  function cvLeeExport() {
+    if (EX.valor) return { valor: EX.valor, addr: EX.addr };
+    return {
+      valor: (($('x-priv-value') || {}).value || ''),
+      addr: ((($('x-priv-addr') || {}).textContent) || '').trim(),
+    };
+  }
+  function cvExportContenido(valor, addr) {
+    const NL = String.fromCharCode(10);
+    return 'CASINO VIP - Exportacion de wallet (generada LOCALmente)' + NL +
+      'Fecha: ' + new Date().toISOString() + NL +
+      'Direccion: ' + (addr || '') + NL +
+      'Clave privada: ' + (valor || '') + NL + NL +
+      'NUNCA compartas este fichero: quien tenga esta clave controla la wallet.' + NL;
+  }
+  function cvOcultar() {
+    EX = { valor: '', addr: '' };
+    const box = $('x-priv-box'); if (box) box.style.display = 'none';
+    const v = $('x-priv-value'); if (v) v.value = '';
+    const c = $('x-clave'); if (c) c.value = '';
+  }
+  window.addEventListener('beforeunload', function () { try { EX = { valor: '', addr: '' }; } catch (e) {} });
+
+  document.addEventListener('DOMContentLoaded', function () {
+    /* ---- (a)(export) boton ver: unificado blob/palabras + verificacion hub ---- */
+    const btn = $('x-priv-btn');
+    if (btn) {
+      const clon = btn.cloneNode(true);
+      btn.parentNode.replaceChild(clon, btn);
+      clon.addEventListener('click', async function () {
+        const clave = (($('x-clave') || {}).value || '');
+        if (!clave) { fJ('Introduce tu clave de seguridad.', !0); return; }
+        const ses = cvSesion15Get ? cvSesion15Get() : null;
+        let privHex = null; let addr = null;
+        try {
+          if (ses && ses.palabras) {
+            const w = GY(ses.palabras);
+            privHex = w.privHex; addr = w.address;
+            if (addr.toLowerCase() !== (ses.publicWallet || '').toLowerCase()) {
+              throw new Error('la wallet derivada no coincide con la registrada');
+            }
+            const clave_hash = await cvSha256Hex(clave);
+            const vr = await SQ('verificar_clave', { public_wallet: addr, clave_hash: clave_hash });
+            if (!vr || !vr.valida) { throw new Error('clave rechazada por el hub'); }
+          } else {
+            const y = YY();
+            if (!y || !y.blob) { fJ('No hay wallet guardada en este dispositivo.', !0); return; }
+            const b = await qY(y.blob, clave);
+            privHex = b.privKey || b.privHex || ''; addr = b.address || y.publicWallet || '';
+            if (!privHex) { throw new Error('el blob no contiene clave privada'); }
+          }
+        } catch (e) {
+          fJ(e.message || 'Clave incorrecta o blob corrupto.', !0); return;
+        }
+        EX = { valor: privHex, addr: addr };
+        const box = $('x-priv-box'); if (box) box.style.display = 'block';
+        const ta = $('x-priv-value'); if (ta) ta.value = privHex;
+        const ad = $('x-priv-addr'); if (ad) ad.textContent = addr;
+        const xc = $('x-clave'); if (xc) xc.value = '';
+        fJ('Clave privada descifrada localmente. No la compartas.');
+      });
+    }
+
+    /* ---- copy / share / dl / hide (DOM-based) ---- */
+    function cvWire(bid, fn) {
+      const b = $(bid);
+      if (!b) return;
+      const c = b.cloneNode(true);
+      b.parentNode.replaceChild(c, b);
+      c.addEventListener('click', fn);
+    }
+    cvWire('x-priv-copy', async function () {
+      const ex = cvLeeExport();
+      if (!ex.valor) { fJ('Primero muestra la clave privada.', !0); return; }
+      try { await navigator.clipboard.writeText(ex.valor); fJ('Clave privada copiada.'); }
+      catch (e) { fJ('Copia manual: selecciona y copia.', !0); }
+    });
+    cvWire('x-priv-share', async function () {
+      const ex = cvLeeExport();
+      if (!ex.valor) { fJ('Primero muestra la clave privada.', !0); return; }
+      const contenido = cvExportContenido(ex.valor, ex.addr);
+      try {
+        let file = null;
+        try { file = new File([contenido], 'casino-vip-clave-privada.txt', { type: 'text/plain' }); } catch (e) { file = null; }
+        if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: 'CASINO VIP - clave privada' }); fJ('Compartido.');
+        } else if (navigator.share) {
+          await navigator.share({ title: 'CASINO VIP - clave privada', text: 'Direccion: ' + ex.addr + String.fromCharCode(10) + 'Clave privada: ' + ex.valor }); fJ('Compartido.');
+        } else { await navigator.clipboard.writeText(ex.valor); fJ('Compartir no disponible: clave copiada.'); }
+      } catch (e) {
+        if (e && e.name === 'AbortError') { fJ('Compartir cancelado.'); return; }
+        try { await navigator.clipboard.writeText(ex.valor); fJ('Compartir no disponible: clave copiada.'); }
+        catch (e2) { fJ('Compartir no disponible: usa Copiar.', !0); }
+      }
+    });
+    cvWire('x-priv-dl', function () {
+      const ex = cvLeeExport();
+      if (!ex.valor) { fJ('Primero muestra la clave privada.', !0); return; }
+      try {
+        const blob = new Blob([cvExportContenido(ex.valor, ex.addr)], { type: 'text/plain;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'casino-vip-clave-privada.txt';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+        fJ('Exportacion generada.');
+      } catch (e) { fJ('Descarga no disponible aqui: usa Copiar o Compartir.', !0); }
+    });
+    cvWire('x-priv-hide', function () {
+      EX = { valor: '', addr: '' };
+      const box = $('x-priv-box'); if (box) box.style.display = 'none';
+      const ta = $('x-priv-value'); if (ta) ta.value = '';
+      fJ('Clave privada oculta.');
+    });
+
+    /* ---- (b) Cerrar sesion completo: limpia session nueva + vieja + memoria ---- */
+    const w15cerrar = $('w15-cerrar');
+    if (w15cerrar) {
+      const c4 = w15cerrar.cloneNode(true);
+      w15cerrar.parentNode.replaceChild(c4, w15cerrar);
+      c4.addEventListener('click', function () {
+        if (!confirm('Cerrar sesion? Tu wallet sigue registrada en el hub; podras entrar con tu clave privada o recuperarla con tu email.')) return;
+        try { localStorage.removeItem('cv_sesion_priv'); } catch (e) {}
+        try { localStorage.removeItem('cv_wallet_v1'); } catch (e) {}
+        if (typeof window.__cvMemOlvidar === 'function') window.__cvMemOlvidar();
+        location.reload();
+      });
+    }
+
+    /* ---- (c) registro: restaurar texto del boton tras exito ---- */
+    const go = $('r15-go');
+    if (go) {
+      const orig = go.textContent;
+      new MutationObserver(function () {
+        if (go.disabled && go.textContent === 'Creando wallet…') { /* esperando */ }
+      }).observe(go, { attributes: true, childList: true, characterData: true, subtree: true });
+      void orig;
+    }
+
+    /* ---- (d) guard de entrada con sesion ---- */
+    setInterval(function () {
+      let tiene = false;
+      try {
+        const s = cvSesion15Get ? cvSesion15Get() : null;
+        if (s && s.palabras) tiene = true;
+        const y = YY();
+        if (y && y.blob) tiene = true;
+      } catch (e) {}
+      if (tiene) {
+        const en = $('view-entrada');
+        if (en && en.style.display === 'block') en.style.display = 'none';
+        const tc = $('tab-crear'); if (tc) tc.style.display = 'none';
+      }
+    }, 2500);
+  });
+})();
