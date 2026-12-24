@@ -2317,7 +2317,11 @@ async function cvEntrarSala() {
     const r2 = await cvEsperaReceipt(s2.result, 120);
     if (!r2 || parseInt(r2.status, 16) !== 1) throw new Error('La entrada no se confirmó (¿sala llena o misma eleccion?).');
     /* 3. registrar entrada + puntos */
-    try { await SQ('registrar_entrada', { wallet: blob.address, sala, eleccion, tx: s2.result }); } catch (e) { /* no crítico */ }
+    try {
+      await SQ('registrar_entrada', { wallet: blob.address, sala, eleccion, tx: s2.result });
+    } catch (e) {
+      fJ('AVISO: tu entrada esta confirmada on-chain, pero el registro de PUNTOS fallo (' + (e.message || 'error') + '). Conserva este TX: ' + s2.result, !0);
+    }
     st.textContent = '¡DENTRO! Entrada confirmada en la blockchain.';
     fJ('Entrada confirmada: ' + (eleccion === 1 ? 'CARA' : 'CRUZ') + ' en sala de ' + nivel + ' VIPCOIN');
     CV_SALA_SEL = null;
@@ -2547,7 +2551,11 @@ async function cvEntrarSalaV13() {
     const r2 = await cvEsperaReceipt(s2.result, 120);
     if (!r2 || parseInt(r2.status, 16) !== 1) throw new Error('La entrada no se confirmó (¿sala llena o misma eleccion?).');
     /* 3. registrar entrada + puntos */
-    try { await SQ('registrar_entrada', { wallet: blob.address, sala, eleccion, tx: s2.result }); } catch (e) { /* no crítico */ }
+    try {
+      await SQ('registrar_entrada', { wallet: blob.address, sala, eleccion, tx: s2.result });
+    } catch (e) {
+      fJ('AVISO: tu entrada esta confirmada on-chain, pero el registro de PUNTOS fallo (' + (e.message || 'error') + '). Conserva este TX: ' + s2.result, !0);
+    }
     st.textContent = '¡DENTRO! Entrada confirmada en la blockchain.';
     fJ('Entrada confirmada: ' + (eleccion === 1 ? 'CARA' : 'CRUZ') + ' en sala de ' + nivel + ' VIPCOIN');
     CV_SALA_SEL = null;
