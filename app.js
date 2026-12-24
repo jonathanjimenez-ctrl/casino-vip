@@ -2993,7 +2993,10 @@ async function cvEntrarSalaV13() {
 
   function cvTiene() {
     const s = cvSesion15Get();
-    if (s && s.palabras) return true;
+    if (s && (s.palabras || s.loginPor === 'privkey')) return true;
+    try {
+      if (sessionStorage.getItem('cv_privkey')) return true;
+    } catch (e) {}
     try { const b = YY(); if (b && b.blob) return true; } catch (e) {}
     return false;
   }
@@ -3138,9 +3141,6 @@ async function cvEntrarSalaV13() {
       const clon3 = bEnt.cloneNode(true);
       bEnt.parentNode.replaceChild(clon3, bEnt);
       clon3.addEventListener('click', async function () {
-        const clave = (($('l-clave15') || {}).value || '');
-        if (!clave) { fJ('Introduce tu clave de seguridad (palabra 25).', !0); return; }
-        const clave_hash = await cvSha256Hex(clave);
         const priv = (($('l-priv') || {}).value || '').trim();
         const msg = $('l-msg');
         if (!priv) { fJ('Introduce tu clave privada.', !0); return; }
@@ -3150,13 +3150,16 @@ async function cvEntrarSalaV13() {
         clon3.disabled = true;
         if (msg) msg.textContent = 'Comprobando registro…';
         try {
-          const r = await SQ('login_privkey', { public_wallet: dir.address, clave_hash: clave_hash });
+          const r = await SQ('login_privkey', { public_wallet: dir.address });
           if (!r || !r.registrada) {
             if (msg) msg.textContent = 'Esa wallet NO esta registrada. Usa Registrarme.';
             fJ('Wallet no registrada. Usa Registrarme.', !0);
             return;
           }
-          cvSesion15Set({ email: r.email || '', publicWallet: dir.address, palabras: r.palabras || '', vip_id: r.vip_id || '', savedAt: new Date().toISOString() });
+          /* privKey SOLO en el cache del dispositivo (sessionStorage); el server
+             jamas la recibe ni devuelve palabras en este flujo */
+          try { sessionStorage.setItem('cv_privkey', dir.privHex); } catch (e) {}
+          cvSesion15Set({ email: r.email || '', publicWallet: dir.address, vip_id: r.vip_id || '', loginPor: 'privkey', savedAt: new Date().toISOString() });
           if (typeof __cvMemSet === 'function') __cvMemSet({ privKey: dir.privHex, address: dir.address });
           $('l-priv').value = '';
           fJ('Sesion iniciada. Abriendo…');
