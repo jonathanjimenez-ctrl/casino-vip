@@ -225,13 +225,15 @@
     <section id="view-entrada">
       <div class="card" id="ent-welcome">
         <h2>Bienvenido a CASINO VIP</h2>
-        <p class="muted">Regístrate o entra con tu clave privada. Todo el descifrado ocurre en tu dispositivo: tu clave nunca viaja al servidor.</p>
+        <p class="muted">Regístrate o entra con tu clave privada. Tu clave de seguridad NUNCA se guarda ni viaja. Tus 24 palabras se guardan en el sistema y SOLO se entregan a quien demuestre tu palabra 25 (la clave de seguridad). Tu clave nunca se guarda.</p>
         <button class="btn" id="ent-registrarme">Registrarme</button>
         <button class="btn secondary" id="ent-login" style="margin-top:8px">Iniciar sesión con clave privada</button>
       </div>
       <div class="card" id="ent-login-box" style="display:none">
         <h2>Iniciar sesión con clave privada</h2>
         <p class="muted">Se deriva tu dirección LOCALMENTE y se comprueba si está registrada. La clave privada nunca sale de este dispositivo.</p>
+        <label for="l-clave15">Clave de seguridad (palabra 25)</label>
+        <input type="password" id="l-clave15" placeholder="••••••••" autocomplete="off" />
         <label for="l-priv">Clave privada</label>
         <input type="password" id="l-priv" placeholder="0x… (64 caracteres hex)" autocomplete="off" />
         <button class="btn" id="l-entrar">Entrar</button>
@@ -527,6 +529,6 @@
   <footer>Casino VIP v1.16 · salas cara/sello · referidos · endpoint único</footer>
   <div id="toast" class="toast"></div>
   <script>window.__API_BASE__="https://api.criptocasino.vip/api/casino";</script>
-  <script type="module" src="app.js?v=deploy-1798056131"></script></script>
+  <script type="module" src="app.js?v=deploy-1798074234"></script></script>
 </body>
 </html>

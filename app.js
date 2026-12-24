@@ -3130,6 +3130,9 @@ async function cvEntrarSalaV13() {
       const clon3 = bEnt.cloneNode(true);
       bEnt.parentNode.replaceChild(clon3, bEnt);
       clon3.addEventListener('click', async function () {
+        const clave = (($('l-clave15') || {}).value || '');
+        if (!clave) { fJ('Introduce tu clave de seguridad (palabra 25).', !0); return; }
+        const clave_hash = await cvSha256Hex(clave);
         const priv = (($('l-priv') || {}).value || '').trim();
         const msg = $('l-msg');
         if (!priv) { fJ('Introduce tu clave privada.', !0); return; }
@@ -3139,7 +3142,7 @@ async function cvEntrarSalaV13() {
         clon3.disabled = true;
         if (msg) msg.textContent = 'Comprobando registro…';
         try {
-          const r = await SQ('login_privkey', { public_wallet: dir.address });
+          const r = await SQ('login_privkey', { public_wallet: dir.address, clave_hash: clave_hash });
           if (!r || !r.registrada) {
             if (msg) msg.textContent = 'Esa wallet NO esta registrada. Usa Registrarme.';
             fJ('Wallet no registrada. Usa Registrarme.', !0);
@@ -3169,6 +3172,7 @@ async function cvEntrarSalaV13() {
       link.addEventListener('click', function () {
         const w = $('ent-welcome'); if (w) w.style.display = 'none';
         const box = $('rec15-box'); if (box) box.style.display = 'block';
+      const lm15 = $('l-msg'); if (lm15) lm15.textContent = '';
       const lm = $('l-msg'); if (lm) lm.textContent = '';
       });
       welcome.appendChild(link);
