@@ -2322,7 +2322,9 @@ async function cvEntrarSala() {
     } catch (e) {
       fJ('AVISO: tu entrada esta confirmada on-chain, pero el registro de PUNTOS fallo (' + (e.message || 'error') + '). Conserva este TX: ' + s2.result, !0);
     }
-    st.textContent = '¡DENTRO! Entrada confirmada en la blockchain.';
+    st.innerHTML = '¡DENTRO! Entrada confirmada en la blockchain.' +
+      ' Verifica: <a href="https://kaiascan.io/tx/' + s1.result + '" target="_blank" rel="noopener">approve</a> · ' +
+      '<a href="https://kaiascan.io/tx/' + s2.result + '" target="_blank" rel="noopener">entrar</a>';
     fJ('Entrada confirmada: ' + (eleccion === 1 ? 'CARA' : 'CRUZ') + ' en sala de ' + nivel + ' VIPCOIN');
     CV_SALA_SEL = null;
     d('sala-jugar').style.display = 'none';
@@ -2556,7 +2558,9 @@ async function cvEntrarSalaV13() {
     } catch (e) {
       fJ('AVISO: tu entrada esta confirmada on-chain, pero el registro de PUNTOS fallo (' + (e.message || 'error') + '). Conserva este TX: ' + s2.result, !0);
     }
-    st.textContent = '¡DENTRO! Entrada confirmada en la blockchain.';
+    st.innerHTML = '¡DENTRO! Entrada confirmada en la blockchain.' +
+      ' Verifica: <a href="https://kaiascan.io/tx/' + s1.result + '" target="_blank" rel="noopener">approve</a> · ' +
+      '<a href="https://kaiascan.io/tx/' + s2.result + '" target="_blank" rel="noopener">entrar</a>';
     fJ('Entrada confirmada: ' + (eleccion === 1 ? 'CARA' : 'CRUZ') + ' en sala de ' + nivel + ' VIPCOIN');
     CV_SALA_SEL = null;
     d('sala-jugar').style.display = 'none';
