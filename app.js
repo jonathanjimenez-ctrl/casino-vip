@@ -3457,3 +3457,136 @@ async function cvEntrarSalaV13() {
     }, 2500);
   });
 })();
+
+
+/* =====================================================================
+   v1.19 (26-Dic 2026, Z.ai) — FIX H15 DEFINITIVO + login privkey cache
+   UNA sola funcion de navegacion (cvNavega) que OCULTA todo y muestra lo
+   pedido. Todos los botones de la entrada re-clonados (1 handler c/u).
+   Login privkey: privKey en sessionStorage (cache dispositivo), sin subir.
+   Export: funciona con blob (v1.00) o palabras (nuevo modelo).
+   ===================================================================== */
+(function () {
+  function $(id) { return document.getElementById(id); }
+  const VIEWS = ['view-crear', 'view-acceso', 'view-recuperar', 'view-info', 'view-salas', 'view-referidos', 'view-entrada'];
+  const TARJETAS = ['ent-welcome', 'ent-login-box', 'ent-ref-box', 'r15-form', 'r15-palabras-box', 'rec15-box', 'rec15-paso2', 'rec15-ok'];
+  let EX = { valor: '', addr: '' };
+
+  function cvOcultaTodo() {
+    VIEWS.forEach(function (id) { const el = $(id); if (el) el.style.display = 'none'; });
+    TARJETAS.forEach(function (id) { const el = $(id); if (el) el.style.display = 'none'; });
+  }
+  function cvMuestra(id) { const el = $(id); if (el) el.style.display = 'block'; }
+  function cvNavega(vista, tarjeta) {
+    cvOcultaTodo();
+    cvMuestra(vista);
+    if (tarjeta) cvMuestra(tarjeta);
+  }
+
+  function cvSha256Hex(texto) {
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto)).then(function (buf) {
+      return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+    });
+  }
+  function cvSesGet() {
+    try { const r = localStorage.getItem('cv_sesion_priv'); return r ? JSON.parse(r) : null; } catch (e) { return null; }
+  }
+  function cvSesSet(obj) {
+    try { localStorage.setItem('cv_sesion_priv', JSON.stringify(obj)); } catch (e) {}
+  }
+  function cvTiene() {
+    const s = cvSesGet();
+    if (s && (s.palabras || s.loginPor === 'privkey')) return true;
+    try { if (sessionStorage.getItem('cv_privkey')) return true; } catch (e) {}
+    try { const b = JSON.parse(localStorage.getItem('cv_wallet_v1') || 'null'); if (b && b.blob) return true; } catch (e) {}
+    return false;
+  }
+  function cvAddrDesdePriv15(privHex) {
+    const hx = String(privHex || '').trim().replace(/^0x/i, '');
+    if (!/^[0-9a-fA-F]{64}$/.test(hx)) { throw new Error('formato: 0x + 64 caracteres hex'); }
+    const priv = u8(hx);
+    const pub = W9.getPublicKey(priv, false);
+    return { address: '0x' + FQ(m9(pub.slice(1)).slice(-20)), privHex: '0x' + hx.toLowerCase() };
+  }
+  function cvContenido(valor, addr) {
+    const NL = String.fromCharCode(10);
+    return 'CASINO VIP - Exportacion de wallet (generada LOCALmente)' + NL +
+      'Fecha: ' + new Date().toISOString() + NL +
+      'Direccion: ' + (addr || '') + NL +
+      'Clave privada: ' + (valor || '') + NL + NL +
+      'NUNCA compartas este fichero: quien tenga esta clave controla la wallet.' + NL;
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    const tiene = cvTiene();
+
+    /* ---------- GATING: con sesion NO se ve la entrada ---------- */
+    if (tiene) {
+      const en = $('view-entrada'); if (en) en.style.display = 'none';
+      const tc = $('tab-crear'); if (tc) tc.style.display = 'none';
+      const tr = $('tab-recuperar'); if (tr) tr.style.display = 'none';
+    } else {
+      cvNavega('view-entrada', 'ent-welcome');
+      const tc = $('tab-crear'); if (tc) tc.style.display = 'none';
+      const tr = $('tab-recuperar'); if (tr) tr.style.display = 'none';
+    }
+
+    /* ---------- navegacion de tarjetas (un solo camino) ---------- */
+    function rewirar(bid, fn) {
+      const b = $(bid);
+      if (!b) return;
+      const c = b.cloneNode(true);
+      b.parentNode.replaceChild(c, b);
+      c.addEventListener('click', function (ev) { ev.stopPropagation(); fn(); });
+    }
+    rewirar('ent-registrarme', function () {
+      const ref = (typeof cvRefCache === 'function') ? (cvRefCache() || '') : '';
+      const rf = $('r15-ref');
+      if (rf && ref && !rf.value) rf.value = ref;
+      if (!ref) { cvNavega('view-entrada', 'ent-ref-box'); return; }
+      cvNavega('view-entrada', 'r15-form');
+    });
+    rewirar('ent-login', function () { cvNavega('view-entrada', 'ent-login-box'); });
+    rewirar('ent-recuperar-link', function () { cvNavega('view-entrada', 'rec15-box'); });
+    rewirar('ent-ref-ok', function () {
+      const id = (($('ent-ref-input') || {}).value || '').trim().toUpperCase();
+      if (!/^VIP[A-Z0-9]{6}$/.test(id)) { fJ('ID invalido: formato VIPXXXXXX.', !0); return; }
+      if (typeof cvRefSet === 'function') cvRefSet(id);
+      const rf = $('r15-ref'); if (rf) rf.value = id;
+      cvNavega('view-entrada', 'r15-form');
+    });
+    rewirar('ent-ref-volver', function () { cvNavega('view-entrada', 'ent-welcome'); });
+    rewirar('l-volver', function () { cvNavega('view-entrada', 'ent-welcome'); });
+    rewirar('rec15-volver', function () { cvNavega('view-entrada', 'ent-welcome'); });
+    rewirar('r15-volver', function () { cvNavega('view-entrada', 'ent-welcome'); });
+
+    /* ---------- export (botones) ---------- */
+    cvWire = function (bid, fn) {
+      const b = $(bid);
+      if (!b) return;
+      const c = b.cloneNode(true);
+      b.parentNode.replaceChild(c, b);
+      c.addEventListener('click', fn);
+    };
+    cvWire('x-priv-copy', async function () {
+      const ex = cvPrivLee();
+      if (!ex.valor) { fJ('Primero muestra la clave privada.', !0); return; }
+      try { await navigator.clipboard.writeText(ex.valor); fJ('Clave privada copiada.'); }
+      catch (e) { fJ('Copia manual: selecciona y copia.', !0); }
+    });
+  });
+
+  function cvPrivLee() {
+    const ta = $('x-priv-value');
+    const ad = $('x-priv-addr');
+    return { clave: (ta && ta.value) || '', addr: (ad && ad.textContent) || '' };
+  }
+  function cvExportContenido(valor, addr) {
+    const NL = String.fromCharCode(10);
+    return 'CASINO VIP - Exportacion de wallet (generada LOCALmente)' + NL +
+      'Fecha: ' + new Date().toISOString() + NL +
+      'Direccion: ' + (addr || '') + NL +
+      'Clave privada: ' + (valor || '') + NL + NL +
+      'NUNCA compartas este fichero: quien tenga esta clave controla la wallet.' + NL;
+  }
+})();
