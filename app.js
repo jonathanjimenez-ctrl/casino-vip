@@ -3837,3 +3837,86 @@ async function cvEntrarSalaV13() {
     });
   });
 })();
+
+
+/* =====================================================================
+   v1.27 (29-Dic 2026, Z.ai) — CONFIGURACIONES (tuerquita) + sesion
+   muerta + version visible. Pedidos Jonathan:
+   (1) TUERQUITA: boton de configuraciones (engranaje) flotante, arriba
+       a la derecha, visible SOLO con sesion. Abre un panel con la
+       tarjeta de clave privada (ver / copiar / compartir / descargar
+       .txt / ocultar) — la misma tarjeta (ids intactos) movida alli.
+   (2) SESION MUERTA: si la sesion apunta a una wallet que el server
+       ya no reconoce (caso: sesiones anteriores al reset), se cierra
+       sola con aviso claro. Era la causa de 'no veo mi clave ni mis
+       referidos' con sesion iniciada 'en teoria'.
+   (3) La tarjeta export conserva su logica de 3 caminos (v1.25).
+   ===================================================================== */
+(function () {
+  function $(id) { return document.getElementById(id); }
+  function sesGet() {
+    try { const r = localStorage.getItem('cv_sesion_priv'); return r ? JSON.parse(r) : null; } catch (e) { return null; }
+  }
+  function cerrarSesionMuerta() {
+    try { localStorage.removeItem('cv_sesion_priv'); } catch (e) {}
+    try { sessionStorage.removeItem('cv_privkey'); } catch (e) {}
+    if (typeof window.__cvMemOlvidar === 'function') window.__cvMemOlvidar();
+    fJ('Tu sesion era de una cuenta que ya no existe (borrada en el reset del 29-Dic). Entra de nuevo con tu clave privada.', !0);
+    setTimeout(function () { location.reload(); }, 2500);
+  }
+  function checaSesion() {
+    const ses = sesGet();
+    if (!ses || !ses.publicWallet) return;
+    SQ('perfil', { wallet: ses.publicWallet }).then(function (p) {
+      /* ok: existe */
+    }).catch(function (e) {
+      const m = e.message || '';
+      if (m.indexOf('E_NO_REGISTRADO') !== -1 || m.indexOf('no esta registrada') !== -1) cerrarSesionMuerta();
+      /* errores de red: no desloguear (podria ser el tunel caido) */
+    });
+  }
+
+  function abreConfig() {
+    let ov = $('cfg-ov');
+    if (ov) { ov.style.display = 'flex'; return; }
+    ov = document.createElement('div');
+    ov.id = 'cfg-ov';
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;';
+    const box = document.createElement('div');
+    box.style.cssText = 'background:#14161c;color:#eee;border:1px solid #333;border-radius:14px;max-width:520px;width:100%;max-height:85vh;overflow:auto;padding:18px;position:relative;';
+    box.innerHTML = '<button id="cfg-cerrar" style="position:absolute;top:10px;right:12px;background:none;border:none;color:#999;font-size:18px;cursor:pointer;">✕</button>' +
+      '<h2 style="margin:0 0 4px 0">⚙️ Configuraciones</h2>' +
+      '<p class="muted" style="font-size:13px;margin:4px 0 12px 0;">Clave privada y ajustes de tu cuenta. El descifrado es LOCAL: la clave nunca viaja al server.</p>' +
+      '<div id="cfg-contenido"></div>';
+    ov.appendChild(box);
+    document.body.appendChild(ov);
+    $('cfg-cerrar').addEventListener('click', function () { ov.style.display = 'none'; });
+    ov.addEventListener('click', function (ev) { if (ev.target === ov) ov.style.display = 'none'; });
+    /* mover la tarjeta export dentro del panel (ids intactos -> handlers v1.25/v1.18 siguen) */
+    const card = $('a-priv-card');
+    const cont = $('cfg-contenido');
+    if (card && cont) cont.appendChild(card);
+  }
+
+  function poneTuerca() {
+    if (document.getElementById('cfg-btn')) return;
+    const b = document.createElement('button');
+    b.id = 'cfg-btn';
+    b.title = 'Configuraciones';
+    b.textContent = '⚙️';
+    b.style.cssText = 'position:fixed;top:10px;right:12px;z-index:9998;font-size:20px;background:#1b1e26;border:1px solid #333;border-radius:10px;width:42px;height:42px;cursor:pointer;display:none;';
+    b.addEventListener('click', abreConfig);
+    document.body.appendChild(b);
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    poneTuerca();
+    checaSesion();
+    setInterval(checaSesion, 60000);
+    setInterval(function () {
+      const ses = sesGet();
+      const b = $('cfg-btn');
+      if (b) b.style.display = (ses && (ses.palabras || ses.loginPor === 'privkey')) ? 'block' : 'none';
+    }, 2000);
+  });
+})();
