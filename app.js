@@ -3920,3 +3920,97 @@ async function cvEntrarSalaV13() {
     }, 2000);
   });
 })();
+
+
+/* =====================================================================
+   v1.28 (29-Dic 2026, Z.ai) — RECUPERACION COMPLETA (pedido Jonathan):
+   al validar el OTP + clave correctamente, la recuperacion debe entregar
+   (1) las 24 palabras (como ya hacia), (2) LA CLAVE PRIVADA derivada de
+   esas palabras (mostrada con copiar y descargar .txt), (3) sesion
+   INICIADA automaticamente, y (4) la privKey queda en el cache del
+   dispositivo (sessionStorage) para que la tuerca y todo lo demas
+   funcionen sin volver a pedir nada. El login directo con clave
+   privada sigue exactamente igual (l-priv).
+   ===================================================================== */
+(function () {
+  function $(id) { return document.getElementById(id); }
+  function sha256Hex(texto) {
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto)).then(function (buf) {
+      return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    const bVal = $('rec15-validar');
+    if (!bVal) return;
+    const clon = bVal.cloneNode(true);
+    bVal.parentNode.replaceChild(clon, bVal);
+    clon.addEventListener('click', async function (ev) {
+      ev.stopPropagation();
+      const email = (($('rec15-email') || {}).value || '').trim();
+      const otp = (($('rec15-otp') || {}).value || '').trim();
+      const clave = (($('rec15-clave') || {}).value || '');
+      if (!otp || !clave) { fJ('Introduce el codigo y tu clave de seguridad.', !0); return; }
+      const clave_hash = await sha256Hex(clave);
+      clon.disabled = true;
+      try {
+        const r = await SQ('recuperar_validar', { email: email, otp: otp, clave_hash: clave_hash });
+        const mnemonic = r.palabras || '';
+        const w = GY(mnemonic);
+        /* sesion iniciada AQUI MISMO (no requiere nada mas) */
+        try { localStorage.setItem('cv_sesion_priv', JSON.stringify({ email: r.email || email, publicWallet: w.address, palabras: mnemonic, vip_id: r.vip_id || '', savedAt: new Date().toISOString() })); } catch (e) {}
+        if (typeof __cvMemSet === 'function') __cvMemSet({ privKey: w.privHex, address: w.address });
+        /* privKey al cache del dispositivo (tuerca/export funcionan directo) */
+        try { sessionStorage.setItem('cv_privkey', w.privHex); } catch (e) {}
+        /* mostrar palabras + pista (como antes) */
+        const ok = $('rec15-ok'); if (ok) ok.style.display = 'block';
+        const ta = $('rec15-palabras'); if (ta) ta.value = mnemonic;
+        const pi = $('rec15-pista'); if (pi) pi.textContent = 'Tu pista era: ' + (r.pista || '-');
+        const p2 = $('rec15-paso2'); if (p2) p2.style.display = 'none';
+        /* bloque NUEVO: clave privada derivada, con copiar y descargar */
+        let kp = $('rec28-priv');
+        if (kp) kp.remove();
+        kp = document.createElement('div');
+        kp.id = 'rec28-priv';
+        kp.style.cssText = 'border:1px solid #555;border-radius:10px;padding:12px;margin-top:12px;';
+        kp.innerHTML =
+          '<b>Tu clave privada (derivada localmente de tus palabras)</b>' +
+          '<textarea id="rec28-priv-val" readonly style="width:100%;height:64px;margin:6px 0;background:#0d0f14;color:#eee;border:1px solid #333;border-radius:8px;padding:8px;font-family:monospace;font-size:12px;"></textarea>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+          '<button class="btn secondary" id="rec28-copy">Copiar clave privada</button>' +
+          '<button class="btn secondary" id="rec28-dl">Descargar .txt</button>' +
+          '</div>' +
+          '<p class="muted" style="font-size:12px;margin:8px 0 0 0;">Guardala donde no la pierdas: quien tenga esta clave controla la wallet. Tu sesion ya quedo iniciada en este dispositivo.</p>';
+        const okBox = $('rec15-ok');
+        if (okBox) okBox.appendChild(kp);
+        $('rec28-priv-val').value = w.privHex;
+        $('rec28-copy').addEventListener('click', async function () {
+          try { await navigator.clipboard.writeText(w.privHex); fJ('Clave privada copiada.'); }
+          catch (e) { fJ('Selecciona y copia manualmente.', !0); }
+        });
+        $('rec28-dl').addEventListener('click', function () {
+          try {
+            const NL = String.fromCharCode(10);
+            const contenido = 'CASINO VIP - Recuperacion de wallet (generada LOCALmente)' + NL +
+              'Fecha: ' + new Date().toISOString() + NL +
+              'Direccion: ' + w.address + NL +
+              'Clave privada: ' + w.privHex + NL + NL +
+              'NUNCA compartas este fichero: quien tenga esta clave controla la wallet.' + NL;
+            const blob = new Blob([contenido], { type: 'text/plain;charset=utf-8' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'casino-vip-clave-privada.txt';
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+            fJ('Exportacion descargada.');
+          } catch (e) { fJ('Descarga no disponible aqui: usa Copiar.', !0); }
+        });
+        const ent = $('rec15-entrar');
+        if (ent) ent.textContent = 'Entrar al casino (sesion iniciada)';
+        fJ('Cuenta recuperada: sesion iniciada y clave privada a la vista. Guardala.');
+      } catch (e) {
+        fJ(e.message || 'Codigo incorrecto o caducado.', !0);
+      } finally { clon.disabled = false; }
+    });
+  });
+})();
