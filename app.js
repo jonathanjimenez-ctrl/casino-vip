@@ -4251,20 +4251,14 @@ async function cvEntrarSalaV13() {
       const sec = document.createElement('div');
       sec.id = 'cfg-actividad';
       sec.style.cssText = 'border-top:1px solid #333;margin-top:14px;padding-top:12px;';
-      sec.innerHTML = '<h2 style="margin:0 0 6px 0">Actividad de tu cuenta</h2>' +
+      sec.innerHTML = '<h2 style="margin:0 0 6px 0">Registro de inicios de sesion</h2>' +
         '<p class="muted" style="font-size:12px;margin:0 0 8px 0;">Huella de seguridad: logins, recuperaciones y verificaciones de clave sobre tu wallet. Si ves intentos que no hiciste, alguien esta probando tu cuenta. Solo tu clave la desbloquea.</p>' +
-        '<input type="password" id="cfg-act-clave" placeholder="Clave de seguridad" style="width:100%;margin:4px 0;" />' +
-        '<button class="btn secondary" id="cfg-act-go" style="margin:4px 0;">Ver actividad</button>' +
-        '<div id="cfg-actividad-lista" class="muted" style="font-size:13px;"></div>';
+        '<button class="btn secondary" id="cfg-act-go" style="margin:4px 0;">Refrescar registro</button>' +
+        '<div id="cfg-actividad-lista" class="muted" style="font-size:13px;">Cargando…</div>';
       cont.appendChild(sec);
       const lista = $('cfg-actividad-lista');
-      const bAct = $('cfg-act-go');
-      if (bAct) bAct.addEventListener('click', async function () {
-        const clave = (($('cfg-act-clave') || {}).value || '');
-        if (!clave) { lista.textContent = 'Introduce tu clave de seguridad.'; return; }
-        lista.textContent = 'Cargando…';
-        const clave_hash = await sha256Hex(clave);
-        SQ('mis_logs', { public_wallet: addr, clave_hash: clave_hash }).then(function (r) {
+      function cargaActividad() {
+        SQ('mis_logs', { public_wallet: addr }).then(function (r) {
         const evs = (r && r.eventos) || [];
         if (!evs.length) { lista.textContent = 'Sin actividad registrada todavia.'; return; }
         const ICONO = { login_ok: '✅', login_fallo: '⛔', recuperacion_ok: '✅', recuperacion_fallo: '⛔', clave_ok: '✅', clave_fallo: '⛔', registro_ok: '✅' };
@@ -4274,9 +4268,11 @@ async function cvEntrarSalaV13() {
           return '<div class="kv"><span>' + icono + ' ' + nombre + '</span><b>' + String(e.creado || '').replace('T', ' ').replace('Z', ' UTC') + '</b></div>';
         }).join('');
         }).catch(function (er) {
-          lista.textContent = er.message || 'Clave incorrecta.';
+          lista.textContent = er.message || 'No se pudo leer el registro.';
         });
-      });
+      }
+      if (bAct) bAct.addEventListener('click', cargaActividad);
+      cargaActividad();
     }, 1500);
   });
 })();
@@ -4408,5 +4404,64 @@ async function cvEntrarSalaV13() {
     const tabR = $('tab-referidos');
     if (tabR) tabR.addEventListener('click', function () { setTimeout(render, 500); });
     setTimeout(render, 900);
+  });
+})();
+
+
+/* =====================================================================
+   v1.34 (30-Dic 2026, Z.ai) — Referidos estables + Info limpio:
+   (1) cvDirVisible (el detector nativo de "wallet abierta") lee la
+       direccion de los elementos done-addr/a-addr/r-addr. Con sesion
+       por palabras/privkey ninguno estaba relleno -> referidos decia
+       'no registrado' y el render nativo deshacia el nuestro (el
+       parpadeo que vio Jonathan). FIX: rellenar a-addr desde la sesion
+       -> el render NATIVO de referidos funciona y ya no compite.
+   (2) La tarjeta de clave privada se mueve al panel de Configuraciones
+       EN LA CARGA (antes quedaba visible en Info hasta abrir la
+       tuerca) — Info queda limpio.
+   ===================================================================== */
+(function () {
+  function $(id) { return document.getElementById(id); }
+  function sesGet() {
+    try { const r = localStorage.getItem('cv_sesion_priv'); return r ? JSON.parse(r) : null; } catch (e) { return null; }
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    /* (1) rellenar a-addr desde la sesion: habilita cvDirVisible nativo */
+    setInterval(function () {
+      const ses = sesGet();
+      const addr = (ses && ses.publicWallet) || '';
+      if (!addr) return;
+      const aa = $('a-addr');
+      if (aa && !/^0x[0-9a-fA-F]{40}$/.test((aa.textContent || '').trim())) {
+        aa.textContent = addr;
+      }
+      const da = $('done-addr');
+      if (da && !/^0x[0-9a-fA-F]{40}$/.test((da.textContent || '').trim())) {
+        da.textContent = addr;
+      }
+    }, 2000);
+
+    /* (2) overlay de Configuraciones construido EN LA CARGA con la
+       tarjeta dentro; Info queda sin la tarjeta */
+    let ov = $('cfg-ov');
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'cfg-ov';
+      ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:9999;display:none;align-items:center;justify-content:center;padding:16px;';
+      const box = document.createElement('div');
+      box.style.cssText = 'background:#14161c;color:#eee;border:1px solid #333;border-radius:14px;max-width:520px;width:100%;max-height:85vh;overflow:auto;padding:18px;position:relative;';
+      box.innerHTML = '<button id="cfg-cerrar" style="position:absolute;top:10px;right:12px;background:none;border:none;color:#999;font-size:18px;cursor:pointer;">✕</button>' +
+        '<h2 style="margin:0 0 4px 0">⚙️ Configuraciones</h2>' +
+        '<p class="muted" style="font-size:13px;margin:4px 0 12px 0;">Clave privada y ajustes de tu cuenta. El descifrado es LOCAL: la clave privada nunca viaja al server.</p>' +
+        '<div id="cfg-contenido"></div>';
+      ov.appendChild(box);
+      document.body.appendChild(ov);
+      $('cfg-cerrar').addEventListener('click', function () { ov.style.display = 'none'; });
+      ov.addEventListener('click', function (ev) { if (ev.target === ov) ov.style.display = 'none'; });
+    }
+    const card = $('a-priv-card');
+    const cont = $('cfg-contenido');
+    if (card && cont && card.parentElement !== cont) cont.appendChild(card);
   });
 })();
