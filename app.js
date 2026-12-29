@@ -2363,8 +2363,8 @@ window.addEventListener('DOMContentLoaded', () => {
     cvAutoRegistro('manual');
     setTimeout(cvRefrescaReferidos, 1200);
   });
-  /* el primer arranque: si venimos de un enlace, avisa */
-  if (cvRefCache()) setTimeout(() => fJ('Registrado con enlace de ' + cvRefCache() + ' (se completará al abrir tu wallet).'), 1500);
+  /* v1.30 (t_my8c4bb43): toast viejo eliminado — el texto era del flujo
+     legacy de auto-registro y confundia en vistas posteriores. */
 });
 
 
@@ -3560,20 +3560,9 @@ async function cvEntrarSalaV13() {
     rewirar('rec15-volver', function () { cvNavega('view-entrada', 'ent-welcome'); });
     rewirar('r15-volver', function () { cvNavega('view-entrada', 'ent-welcome'); });
 
-    /* ---------- export (botones) ---------- */
-    cvWire = function (bid, fn) {
-      const b = $(bid);
-      if (!b) return;
-      const c = b.cloneNode(true);
-      b.parentNode.replaceChild(c, b);
-      c.addEventListener('click', fn);
-    };
-    cvWire('x-priv-copy', async function () {
-      const ex = cvPrivLee();
-      if (!ex.valor) { fJ('Primero muestra la clave privada.', !0); return; }
-      try { await navigator.clipboard.writeText(ex.valor); fJ('Clave privada copiada.'); }
-      catch (e) { fJ('Copia manual: selecciona y copia.', !0); }
-    });
+    /* v1.30 (t_my8c40ac1): el bloque 'cvWire = function' SIN declarar lanzaba
+       ReferenceError en modo estricto y mataba el resto del handler.
+       x-priv-copy ya se cablea en la IIFE v1.18 — este bloque sobraba. */
   });
 
   function cvPrivLee() {
@@ -4021,5 +4010,178 @@ async function cvEntrarSalaV13() {
         fJ(e.message || 'Codigo incorrecto o caducado.', !0);
       } finally { clon.disabled = false; }
     });
+  });
+})();
+
+
+/* =====================================================================
+   v1.30 (29-Dic 2026, Z.ai) — Fixes del E2E Arb-B (t_my8c3ymx5,
+   t_my8c488z1, t_my8c45kn1, t_my8c42hf3):
+   (1) PALABRAS VISIBLES tras registrar: el panel de 24 palabras se
+       MUEVE a un overlay de pantalla completa (fuera de #view-entrada,
+       que el gating esconde al existir sesion y antes borraba las
+       palabras de la vista). El checkbox de confirmacion y el boton
+       Hecho viven dentro: Hecho -> recarga con nav completa.
+   (2) REFERIDOS para sesiones privkey: render COMPLETO del panel desde
+       la sesion (mi ID, enlace, cadena ascendente, puntos y Tu equipo)
+       sin depender de cvDirVisible (que solo ve el wallet-open viejo).
+   (3) CERRAR SESION / BORRAR DISPOSITIVO limpian tambien cv_privkey de
+       sessionStorage (antes la clave quedaba y la wallet se reabria
+       sola tras recargar — peligro en PC compartido).
+   ===================================================================== */
+(function () {
+  function $(id) { return document.getElementById(id); }
+  function sesGet() {
+    try { const r = localStorage.getItem('cv_sesion_priv'); return r ? JSON.parse(r) : null; } catch (e) { return null; }
+  }
+
+  /* ---- (1) overlay de palabras ---- */
+  function muevePalabrasAOverlay() {
+    const box = $('r15-palabras-box');
+    if (!box || box.parentElement && box.parentElement.id === 'v130-ov') return;
+    let ov = $('v130-ov');
+    if (!ov) {
+      ov = document.createElement('div');
+      ov.id = 'v130-ov';
+      ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:9999;display:none;align-items:center;justify-content:center;padding:14px;';
+      document.body.appendChild(ov);
+    }
+    ov.appendChild(box);
+    box.style.cssText += ';max-width:560px;width:100%;max-height:88vh;overflow:auto;background:#14161c;border:1px solid #333;border-radius:14px;padding:18px;';
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    /* ---- (3) limpieza de cv_privkey en cerrar/borrar (aditivo) ---- */
+    ['abv115-cerrar', 'w15-cerrar', 'a-wipe'].forEach(function (bid) {
+      const b = $(bid);
+      if (!b) return;
+      b.addEventListener('click', function () {
+        try { sessionStorage.removeItem('cv_privkey'); } catch (e) {}
+      });
+    });
+
+    /* ---- (1) tras el registro, mostrar palabras en overlay ---- */
+    const go = $('r15-go');
+    if (go) {
+      const clon = go.cloneNode(true);
+      go.parentNode.replaceChild(clon, go);
+      clon.addEventListener('click', async function (ev) {
+        ev.stopPropagation();
+        const email = (($('r15-email') || {}).value || '').trim();
+        const clave = (($('r15-clave') || {}).value || '');
+        const pista = (($('r15-pista') || {}).value || '').trim();
+        let ref = (($('r15-ref') || {}).value || '').trim().toUpperCase();
+        if (!ref && typeof cvRefCache === 'function') ref = cvRefCache() || '';
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { fJ('Email invalido.', !0); return; }
+        if (clave.length < 8) { fJ('La clave debe tener al menos 8 caracteres.', !0); return; }
+        if (!pista) { fJ('La pista es obligatoria.', !0); return; }
+        if (!/^VIP[A-Z0-9]{6}$/.test(ref)) { fJ('Necesitas un referenciador valido (VIPXXXXXX).', !0); return; }
+        clon.disabled = true;
+        const txt = clon.textContent;
+        clon.textContent = 'Creando wallet…';
+        try {
+          const mnemonic = String(Tq(Sq, 256));
+          const palabrasArr = mnemonic.split(' ');
+          const w = GY(mnemonic);
+          const clave_hash = await sha256Hex(clave);
+          const r = await SQ('registro_atomico', { email: email, palabras: mnemonic, pista: pista, ref: ref, clave_hash: clave_hash, public_wallet: w.address });
+          try { localStorage.setItem('cv_sesion_priv', JSON.stringify({ email: email, publicWallet: w.address, palabras: mnemonic, vip_id: (r && r.vip_id) || '', savedAt: new Date().toISOString() })); } catch (e) {}
+          if (typeof __cvMemSet === 'function') __cvMemSet({ privKey: w.privHex, address: w.address });
+          try { sessionStorage.setItem('cv_privkey', w.privHex); } catch (e) {}
+          /* overlay con las palabras FUERA del gating */
+          muevePalabrasAOverlay();
+          const ov = $('v130-ov');
+          if (ov) ov.style.display = 'flex';
+          const grid = $('r15-palabras-grid');
+          if (grid) grid.innerHTML = palabrasArr.map(function (x, i) {
+            return '<div class="word"><span>' + (i + 1) + '</span>' + x + '</div>';
+          }).join('');
+          const ad = $('r15-addr'); if (ad) ad.textContent = w.address;
+          const dn = $('r15-done');
+          if (dn) {
+            const dnNuevo = dn.cloneNode(true);
+            dn.parentNode.replaceChild(dnNuevo, dn);
+            dnNuevo.addEventListener('click', function () { location.reload(); });
+          }
+          fJ('Cuenta creada. Anota tus 24 palabras AHORA.');
+        } catch (e) {
+          fJ(e.message || 'Error al registrar.', !0);
+        } finally { clon.disabled = false; clon.textContent = txt; }
+      });
+    }
+    /* el checkbox habilita Hecho (re-wire por si el movimiento lo desloguea) */
+    const cb = $('r15-confirm'), dn0 = $('r15-done');
+    if (cb && dn0 && !cb.dataset.v130) {
+      cb.dataset.v130 = '1';
+      cb.addEventListener('change', function () { dn0.disabled = !cb.checked; });
+    }
+
+    /* ---- (2) referidos completo desde la sesion ---- */
+    function miRenderReferidos() {
+      const panel = $('ref-panel'), noReg = $('ref-no-reg');
+      if (!panel || !noReg) return;
+      const ses = sesGet();
+      const addr = (ses && ses.publicWallet) || '';
+      if (!addr) {
+        panel.style.display = 'none';
+        noReg.style.display = 'block';
+        const m = $('ref-no-reg-msg');
+        if (m) m.textContent = 'Inicia sesion con tu clave privada (pestaña Acceso) o crea una cuenta para ver tu ID y enlace de recomendacion.';
+        return;
+      }
+      SQ('perfil', { wallet: addr }).then(function (perf) {
+        if (!perf || !perf.id) throw new Error('sin perfil');
+        noReg.style.display = 'none';
+        panel.style.display = 'block';
+        const mi = $('ref-mi-id'); if (mi) mi.textContent = perf.id;
+        const lk = $('ref-link'); if (lk) lk.textContent = perf.link;
+        const cad = $('ref-cadena');
+        if (cad) {
+          const etiquetas = ['Nivel 1 (madre)', 'Nivel 2 (abuelo)', 'Nivel 3 (trasabuelo)'];
+          const cadena = perf.cadena || [];
+          if (!perf.ref && !cadena.some(function (c) { return c; })) {
+            cad.innerHTML = '<p class="muted">Eres el primero de la cadena (no tienes referenciador).</p>';
+          } else {
+            cad.innerHTML = cadena.map(function (c, i) {
+              if (!c) return '<div class="kv"><span>' + etiquetas[i] + '</span><b>vacío</b></div>';
+              const okq = (c.puntos_vigentes || 0) >= 100;
+              return '<div class="kv"><span>' + etiquetas[i] + '</span><b>' + (c.id || '?') + ' · ' + (okq ? 'cualificado (' + c.puntos_vigentes + ' pts)' : 'sin puntos suficientes (' + (c.puntos_vigentes || 0) + '/100)') + '</b></div>';
+            }).join('');
+          }
+        }
+        const pt = $('ref-puntos');
+        if (pt) {
+          pt.innerHTML =
+            '<div class="kv"><span>Puntos totales</span><b>' + (perf.puntos_total || 0) + '</b></div>' +
+            '<div class="kv"><span>Puntos vigentes (30 días)</span><b>' + (perf.puntos_vigentes || 0) + '</b></div>' +
+            '<div class="kv"><span>Comisiones (100 pts)</span><b>' + (perf.cualificado_comision ? 'SÍ cobra comisiones' : 'no cualificado aún') + '</b></div>';
+        }
+        /* bloque Tu equipo (arbol descendente + ganancias est.) */
+        let equipo = $('ref-equipo');
+        if (!equipo) { equipo = document.createElement('div'); equipo.id = 'ref-equipo'; panel.appendChild(equipo); }
+        const eq = perf.referidos_directos || [];
+        let h = '<h2 style="margin-top:14px">Tu equipo (' + eq.length + ' directos';
+        if (perf.referidos_nivel2) h += ' · +' + perf.referidos_nivel2 + ' de nivel 2';
+        h += ')</h2>';
+        if (!eq.length) {
+          h += '<p class="muted">Todavia no tienes referidos. Comparte tu enlace de arriba: apareceran aqui con sus puntos, salas jugadas y ganancia generada.</p>';
+        } else {
+          h += eq.map(function (d) {
+            return '<div class="kv"><span>' + (d.id || '?') + '</span><b>' + (d.puntos_vigentes || 0) + ' pts · ' + (d.salas_jugadas || 0) + ' salas · ~' + (d.comision_est || 0) + ' VIPCOIN</b></div>';
+          }).join('');
+          h += '<p class="muted" style="margin-top:6px">Ganancia estimada = 2.5% del nivel de cada sala que jugo tu referido. El pago real on-chain requiere tu cualificacion (100 pts vigentes).</p>';
+        }
+        equipo.innerHTML = h;
+      }).catch(function () {
+        /* sin sesion valida: el render nativo ya mostro su prompt */
+      });
+    }
+    const tabR = $('tab-referidos');
+    if (tabR) tabR.addEventListener('click', function () { setTimeout(miRenderReferidos, 700); });
+    setTimeout(miRenderReferidos, 1200);
+    setInterval(function () {
+      const v = $('view-referidos');
+      if (v && v.style.display === 'block') miRenderReferidos();
+    }, 5000);
   });
 })();
