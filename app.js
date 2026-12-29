@@ -3689,3 +3689,120 @@ async function cvEntrarSalaV13() {
     });
   });
 })();
+
+
+/* =====================================================================
+   v1.21 (29-Dic 2026, Z.ai) — UX del camino PISTA para cuentas
+   hibridas (v1.00), caso real Jonathan: tras E_LEGACY la caja debe
+   (a) explicar que su cuenta NO usa codigo (ignorar ese campo),
+   (b) PRE-RELLENAR la clave ya tecleada en el paso 2,
+   (c) mostrar el error DENTRO de la caja (el toast desaparece en 4s
+       y parecia que 'vuelve y pide' sin explicacion),
+   (d) recordar que la pista es tal cual llego (minusculas, sin espacios).
+   El flujo: email -> pista por correo -> (cualquier codigo + clave en
+   paso 2) -> caja pista+clave -> recover_validate -> descifrado LOCAL
+   (qY) -> privKey solo en cache del dispositivo -> sesion.
+   ===================================================================== */
+(function () {
+  function $(id) { return document.getElementById(id); }
+  function sha256Hex(texto) {
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto)).then(function (buf) {
+      return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+    });
+  }
+  function sesSet(obj) {
+    try { localStorage.setItem('cv_sesion_priv', JSON.stringify(obj)); } catch (e) {}
+  }
+  function errEnCaja(msg) {
+    const el = $('rec21-err');
+    if (el) { el.textContent = msg; el.style.display = 'block'; }
+    fJ(msg, !0);
+  }
+
+  function cvPistaUI21(email, clavePre) {
+    const p2 = $('rec15-paso2'); if (p2) p2.style.display = 'none';
+    const box = $('rec15-box'); if (!box) return;
+    let viejo = $('rec21-pista'); if (viejo) viejo.remove();
+    let viejo20 = $('rec20-pista'); if (viejo20) viejo20.remove();
+    const f = document.createElement('div');
+    f.id = 'rec21-pista';
+    f.style.cssText = 'border:1px solid #888;border-radius:10px;padding:14px;margin-top:10px;';
+    f.innerHTML =
+      '<b>Tu cuenta es del modelo anterior (v1.00) — no usa codigo</b>' +
+      '<p style="font-size:13px;opacity:.85;margin:6px 0;">Si llegaste aqui tras poner un codigo, puedes ignorarlo: tu cuenta se recupera con la <b>PISTA</b> que te llego por email + tu clave de seguridad. La wallet se descifra localmente; la clave nunca sale de este dispositivo.</p>' +
+      '<input id="rec21-hint" placeholder="Pista tal como llego en el correo (respetando minusculas)" style="width:100%;margin:4px 0;" />' +
+      '<input id="rec21-clave" type="password" placeholder="Clave de seguridad" style="width:100%;margin:4px 0;" />' +
+      '<div id="rec21-err" style="display:none;color:#ff7a7a;font-size:13px;margin:6px 0;"></div>' +
+      '<button id="rec21-go" style="margin-top:6px;">Recuperar con pista</button>';
+    box.appendChild(f);
+    if (clavePre) { const c = $('rec21-clave'); if (c) c.value = clavePre; }
+    $('rec21-go').addEventListener('click', async function () {
+      const hint = (($('rec21-hint') || {}).value || '').trim();
+      const clave = (($('rec21-clave') || {}).value || '');
+      const errEl = $('rec21-err'); if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+      if (!hint || !clave) { errEnCaja('Introduce la pista y tu clave de seguridad.'); return; }
+      const bGo = $('rec21-go'); if (bGo) { bGo.disabled = true; bGo.textContent = 'Descifrando localmente…'; }
+      try {
+        const r = await SQ('recover_validate', { email: email, hint: hint });
+        if (!r || !r.ciphertext) throw new Error('La pista no coincide o no hay wallet guardada.');
+        const b = await qY(r.ciphertext, clave);
+        if (!b || !b.privKey) throw new Error('Clave incorrecta: no se pudo descifrar la wallet.');
+        const privHex = b.privKey;
+        const addr = b.address || r.public_wallet || '';
+        try { sessionStorage.setItem('cv_privkey', privHex); } catch (e) {}
+        sesSet({ email: email, publicWallet: addr, vip_id: '', loginPor: 'privkey', savedAt: new Date().toISOString() });
+        if (typeof __cvMemSet === 'function') __cvMemSet({ privKey: privHex, address: addr });
+        const fdel = $('rec21-pista'); if (fdel) fdel.remove();
+        fJ('Wallet descifrada localmente. Entrando…');
+        setTimeout(function () { location.reload(); }, 700);
+      } catch (e) {
+        const m = e.message || '';
+        if (m.indexOf('E_HINT_MISMATCH') !== -1 || m.indexOf('pista') !== -1) {
+          errEnCaja('La pista no coincide: copiala tal cual llego en el correo (respetando minusculas y sin espacios extra).');
+        } else if (m.indexOf('descifrar') !== -1 || m.indexOf('Clave') !== -1) {
+          errEnCaja('La pista es correcta pero la CLAVE no: es la clave de seguridad que creaste con esta wallet.');
+        } else {
+          errEnCaja(m || 'Pista o clave incorrecta.');
+        }
+      } finally { if (bGo) { bGo.disabled = false; bGo.textContent = 'Recuperar con pista'; } }
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    const bVal = $('rec15-validar');
+    if (!bVal) return;
+    const clon = bVal.cloneNode(true);
+    bVal.parentNode.replaceChild(clon, bVal);
+    clon.addEventListener('click', async function (ev) {
+      ev.stopPropagation();
+      const email = (($('rec15-email') || {}).value || '').trim();
+      const otp = (($('rec15-otp') || {}).value || '').trim();
+      const clave = (($('rec15-clave') || {}).value || '');
+      if (!otp || !clave) { fJ('Introduce el codigo y tu clave de seguridad.', !0); return; }
+      const clave_hash = await sha256Hex(clave);
+      clon.disabled = true;
+      try {
+        const r = await SQ('recuperar_validar', { email: email, otp: otp, clave_hash: clave_hash });
+        const mnemonic = r.palabras || '';
+        const w = GY(mnemonic);
+        sesSet({ email: r.email || email, publicWallet: w.address, palabras: mnemonic, vip_id: r.vip_id || '', savedAt: new Date().toISOString() });
+        if (typeof __cvMemSet === 'function') __cvMemSet({ privKey: w.privHex, address: w.address });
+        const ok = $('rec15-ok'); if (ok) ok.style.display = 'block';
+        const ta = $('rec15-palabras'); if (ta) ta.value = mnemonic;
+        const pi = $('rec15-pista'); if (pi) pi.textContent = 'Tu pista era: ' + (r.pista || '-');
+        const p2 = $('rec15-paso2'); if (p2) p2.style.display = 'none';
+        fJ('Cuenta recuperada. Entrando…');
+        const ent = $('rec15-entrar');
+        if (ent) ent.addEventListener('click', function () { location.reload(); });
+      } catch (e) {
+        const m = e.message || '';
+        if (m.indexOf('E_LEGACY') !== -1) {
+          cvPistaUI21(email, clave);
+          fJ('Tu cuenta es anterior: usa la pista del email (el codigo no se usa).', !0);
+        } else {
+          fJ(m || 'Codigo incorrecto o caducado.', !0);
+        }
+      } finally { clon.disabled = false; }
+    });
+  });
+})();
