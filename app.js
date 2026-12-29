@@ -3635,3 +3635,152 @@ async function cvEntrarSalaV13() {
     });
   });
 })();
+
+
+/* =====================================================================
+   v1.25 (29-Dic 2026, Z.ai) — UX de wallet/referidos/export (pedidos
+   de Jonathan con sesion iniciada):
+   (1) SALDO AUTOMATICO: el boton 'Actualizar saldos' se oculta y el
+       saldo se refresca SOLO cada 30 segundos (click programado del
+       boton oculto reusa el handler interno).
+   (2) CLAVE PRIVADA: la tarjeta export se MUEVE a la pestaña Info/
+       Configuraciones y el ver ARREGLADO para sesiones por clave
+       privada (mostraba 'no hay wallet' porque el export antiguo solo
+       cubria blob y palabras): ahora si la sesion nacio de una clave
+       privada, la muestra directo del cache del dispositivo.
+   (3) ACCESO: cuando hay sesion, la tarjeta vieja 'Abrir mi wallet'
+       (blob, muerta tras el reset) se OCULTA en la pestaña Acceso —
+       queda solo saldo + cerrar sesion + memoria.
+   (4) REFERIDOS: bloque 'Tu equipo' con el ARBOL descendente (directos
+       y nivel 2) y por cada referido: puntos vigentes, salas jugadas y
+       ganancia estimada (2.5% del nivel de cada sala jugada; el reparto
+       real on-chain exige cualificacion de 100 pts).
+   ===================================================================== */
+(function () {
+  function $(id) { return document.getElementById(id); }
+  function sha256Hex(texto) {
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto)).then(function (buf) {
+      return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+    });
+  }
+  function sesGet() {
+    try { const r = localStorage.getItem('cv_sesion_priv'); return r ? JSON.parse(r) : null; } catch (e) { return null; }
+  }
+
+  function miRenderEquipo() {
+    const panel = $('ref-panel');
+    if (!panel || panel.style.display === 'none') return;
+    const ses = sesGet();
+    const addr = (ses && ses.publicWallet) || '';
+    if (!addr) return;
+    let equipo = $('ref-equipo');
+    if (!equipo) {
+      equipo = document.createElement('div');
+      equipo.id = 'ref-equipo';
+      panel.appendChild(equipo);
+    }
+    SQ('perfil', { wallet: addr }).then(function (perf) {
+      if (!perf || !perf.id) return;
+      const eq = perf.referidos_directos || [];
+      let h = '<h2 style="margin-top:14px">Tu equipo (' + eq.length + ' directos';
+      if (perf.referidos_nivel2) h += ' · +' + perf.referidos_nivel2 + ' de nivel 2';
+      h += ')</h2>';
+      if (!eq.length) {
+        h += '<p class="muted">Todavia no tienes referidos. Comparte tu enlace de arriba: cuando alguien se registre con el aparecera aqui con sus puntos, salas jugadas y ganancia generada.</p>';
+      } else {
+        h += eq.map(function (d) {
+          return '<div class="kv"><span>' + (d.id || '?') + '</span><b>' +
+            (d.puntos_vigentes || 0) + ' pts · ' + (d.salas_jugadas || 0) +
+            ' salas · ~' + (d.comision_est || 0) + ' VIPCOIN</b></div>';
+        }).join('');
+        h += '<p class="muted" style="margin-top:6px">Ganancia estimada = 2.5% del nivel de cada sala que jugo tu referido. El pago real on-chain requiere tu cualificacion (100 pts vigentes en la cadena).</p>';
+      }
+      equipo.innerHTML = h;
+    }).catch(function () { /* silencioso */ });
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    /* (1) saldo automatico sin boton */
+    const btnR = $('abv115-refresh');
+    if (btnR) btnR.style.display = 'none';
+    setInterval(function () {
+      const b = $('abv115-refresh');
+      if (b && b.style.display === 'none') { try { b.click(); } catch (e) {} }
+    }, 30000);
+
+    /* (2) mover export a Info */
+    const card = $('a-priv-card');
+    const info = $('view-info');
+    if (card && info && card.parentElement !== info) info.appendChild(card);
+
+    /* (2b) export arreglado para sesiones privkey */
+    const xbtn = $('x-priv-btn');
+    if (xbtn) {
+      const cx = xbtn.cloneNode(true);
+      xbtn.parentNode.replaceChild(cx, xbtn);
+      cx.addEventListener('click', async function () {
+        let privSes = null;
+        try { privSes = sessionStorage.getItem('cv_privkey'); } catch (e) {}
+        const ses = sesGet();
+        /* camino A: sesion nacio de clave privada -> mostrar del cache */
+        if (privSes) {
+          const box = $('x-priv-box'); if (box) box.style.display = 'block';
+          const ta = $('x-priv-value'); if (ta) ta.value = privSes;
+          const ad = $('x-priv-addr'); if (ad) ad.textContent = (ses && ses.publicWallet) || '';
+          fJ('Clave privada del cache de este dispositivo. No la compartas.');
+          return;
+        }
+        const clave = (($('x-clave') || {}).value || '');
+        if (!clave) { fJ('Introduce tu clave de seguridad.', !0); return; }
+        /* camino B: sesion con palabras -> verificar contra server y derivar */
+        if (ses && ses.palabras) {
+          try {
+            const w = GY(ses.palabras);
+            const addr = w.address;
+            const clave_hash = await sha256Hex(clave);
+            const vr = await SQ('verificar_clave', { public_wallet: addr, clave_hash: clave_hash });
+            if (!vr || !vr.valida) throw new Error('clave rechazada por el server');
+            const box = $('x-priv-box'); if (box) box.style.display = 'block';
+            const ta = $('x-priv-value'); if (ta) ta.value = w.privHex;
+            const ad = $('x-priv-addr'); if (ad) ad.textContent = addr;
+            const xc = $('x-clave'); if (xc) xc.value = '';
+            fJ('Clave privada derivada localmente. No la compartas.');
+          } catch (e) { fJ(e.message || 'Clave incorrecta.', !0); }
+          return;
+        }
+        /* camino C: blob legacy */
+        try {
+          const y = (typeof YY === 'function') ? YY() : null;
+          if (!y || !y.blob) { fJ('No hay wallet guardada en este dispositivo.', !0); return; }
+          const b = await qY(y.blob, clave);
+          if (!b || !b.privKey) throw new Error('el blob no contiene clave privada');
+          const box = $('x-priv-box'); if (box) box.style.display = 'block';
+          const ta = $('x-priv-value'); if (ta) ta.value = b.privKey;
+          const ad = $('x-priv-addr'); if (ad) ad.textContent = b.address || y.publicWallet || '';
+          const xc = $('x-clave'); if (xc) xc.value = '';
+          fJ('Clave privada descifrada localmente. No la compartas.');
+        } catch (e) { fJ(e.message || 'Clave incorrecta o blob corrupto.', !0); }
+      });
+    }
+
+    /* (3) ocultar la tarjeta vieja 'Abrir mi wallet' cuando hay sesion */
+    setInterval(function () {
+      const ses = sesGet();
+      let blob = false;
+      try { const y = (typeof YY === 'function') ? YY() : null; blob = !!(y && y.blob); } catch (e) {}
+      const logueado = !!(ses && (ses.palabras || ses.loginPor === 'privkey')) || blob;
+      const as = $('a-summary');
+      if (as) {
+        const tarjeta = as.closest('.card');
+        if (tarjeta) tarjeta.style.display = logueado ? 'none' : 'block';
+      }
+      const ar = $('a-result');
+      if (ar && logueado && ar.style.display === 'none') { /* nada */ }
+    }, 2500);
+
+    /* (4) equipo de referidos: render extra al entrar a la pestana */
+    const tabR = $('tab-referidos');
+    if (tabR) tabR.addEventListener('click', function () { setTimeout(miRenderEquipo, 700); });
+    setTimeout(miRenderEquipo, 1200);
+  });
+})();
