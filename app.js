@@ -3857,6 +3857,9 @@ async function cvEntrarSalaV13() {
   function checaSesion() {
     const ses = sesGet();
     if (!ses || !ses.publicWallet) return;
+    /* v1.31: gracia de 30s — una sesion recien creada (login/recuperacion)
+       no se evalua, evita el falso positivo si el server se reinicia justo */
+    try { if (ses.savedAt && (Date.now() - new Date(ses.savedAt).getTime()) < 30000) return; } catch (e) {}
     SQ('perfil', { wallet: ses.publicWallet }).then(function () {
       _fallosPerfil = 0;
     }).catch(function (e) {
@@ -4183,5 +4186,83 @@ async function cvEntrarSalaV13() {
       const v = $('view-referidos');
       if (v && v.style.display === 'block') miRenderReferidos();
     }, 5000);
+  });
+})();
+
+
+/* =====================================================================
+   v1.31 (29-Dic 2026, Z.ai) — Cierre de sesion REAL + Actividad en la
+   tuerca + avisos menos alarmantes (pedidos Jonathan):
+   (1) CERRAR SESION: limpia TODO de verdad (cv_sesion_priv, blob viejo,
+       cv_privkey de sessionStorage, memoria) y RECARGA — sin mensajes de
+       'borra del dispositivo' (eso pasa solo si de verdad hay un blob).
+   (2) TUERCA: seccion 'Actividad de tu cuenta' — huella de seguridad del
+       server (login ok/fallo, recuperaciones, verificaciones) via la
+       accion mis_logs. Asi el usuario detecta intentos sobre su cuenta.
+   (3) El detector de sesion muerta (v1.27, editado aqui) SALTA sesiones
+       de menos de 30s de vida (evita el falso positivo durante reinicios
+       del server justo tras entrar/recuperar).
+   ===================================================================== */
+(function () {
+  function $(id) { return document.getElementById(id); }
+  function sesGet() {
+    try { const r = localStorage.getItem('cv_sesion_priv'); return r ? JSON.parse(r) : null; } catch (e) { return null; }
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    /* (1) Cerrar sesion REAL */
+    const bCerrar = $('abv115-cerrar');
+    if (bCerrar) {
+      const clon = bCerrar.cloneNode(true);
+      bCerrar.parentNode.replaceChild(clon, bCerrar);
+      clon.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        if (!confirm('Cerrar sesion en este dispositivo?')) return;
+        try { localStorage.removeItem('cv_sesion_priv'); } catch (e) {}
+        try { localStorage.removeItem('cv_wallet_v1'); } catch (e) {}
+        try { sessionStorage.removeItem('cv_privkey'); } catch (e) {}
+        if (typeof window.__cvMemOlvidar === 'function') window.__cvMemOlvidar();
+        fJ('Sesion cerrada.');
+        setTimeout(function () { location.reload(); }, 600);
+      });
+    }
+    /* Borrar del dispositivo: ademas de lo suyo, saca la privkey y recarga */
+    const bWipe = $('a-wipe');
+    if (bWipe) {
+      bWipe.addEventListener('click', function () {
+        try { sessionStorage.removeItem('cv_privkey'); } catch (e) {}
+        setTimeout(function () { location.reload(); }, 800);
+      });
+    }
+
+    /* (2) Actividad en la tuerca */
+    setInterval(function () {
+      const cont = $('cfg-contenido');
+      if (!cont || $('cfg-ov').style.display === 'none') return;
+      if (document.getElementById('cfg-actividad')) return;
+      const ses = sesGet();
+      const addr = (ses && ses.publicWallet) || '';
+      if (!addr) return;
+      const sec = document.createElement('div');
+      sec.id = 'cfg-actividad';
+      sec.style.cssText = 'border-top:1px solid #333;margin-top:14px;padding-top:12px;';
+      sec.innerHTML = '<h2 style="margin:0 0 6px 0">Actividad de tu cuenta</h2>' +
+        '<p class="muted" style="font-size:12px;margin:0 0 8px 0;">Huella de seguridad: logins, recuperaciones y verificaciones de clave sobre tu wallet. Si ves intentos que no hiciste, alguien esta probando tu cuenta.</p>' +
+        '<div id="cfg-actividad-lista" class="muted" style="font-size:13px;">Cargando…</div>';
+      cont.appendChild(sec);
+      const lista = $('cfg-actividad-lista');
+      SQ('mis_logs', { public_wallet: addr }).then(function (r) {
+        const evs = (r && r.eventos) || [];
+        if (!evs.length) { lista.textContent = 'Sin actividad registrada todavia.'; return; }
+        const ICONO = { login_ok: '✅', login_fallo: '⛔', recuperacion_ok: '✅', recuperacion_fallo: '⛔', clave_ok: '✅', clave_fallo: '⛔', registro_ok: '✅' };
+        lista.innerHTML = evs.map(function (e) {
+          const icono = ICONO[e.evento] || '•';
+          const nombre = String(e.evento || '').replace('_', ' ');
+          return '<div class="kv"><span>' + icono + ' ' + nombre + '</span><b>' + String(e.creado || '').replace('T', ' ').replace('Z', ' UTC') + '</b></div>';
+        }).join('');
+      }).catch(function (e) {
+        lista.textContent = 'No se pudo leer la actividad: ' + (e.message || 'error');
+      });
+    }, 1500);
   });
 })();
