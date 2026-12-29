@@ -3590,3 +3590,87 @@ async function cvEntrarSalaV13() {
       'NUNCA compartas este fichero: quien tenga esta clave controla la wallet.' + NL;
   }
 })();
+
+
+/* =====================================================================
+   v1.23 (29-Dic 2026, Z.ai) — BOOTSTRAP del primer jugador (reset total
+   orden Jonathan): el store de usuarios esta VACIO y el primero se
+   registra SIN referido. El cliente (v1.16) exigia ref VIPXXXXXX y
+   bloqueaba el formulario sin el. Este modulo anade:
+   (a) boton 'Soy el primero (sin referido)' en la caja de referido,
+   (b) re-wiring del submit que omite el ref cuando se uso ese camino
+       (el server acepta sin ref SOLO para el primer jugador).
+   Despues del primer registro el boton sigue visible pero inutil: si
+   el store ya tiene usuarios el server responde E_REF_REQUERIDO y el
+   mensaje lo deja claro.
+   ===================================================================== */
+(function () {
+  function $(id) { return document.getElementById(id); }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    /* (a) boton de bypass en la caja de referido */
+    const refBox = $('ent-ref-box');
+    if (refBox && !document.getElementById('ent-ref-primero')) {
+      const b = document.createElement('button');
+      b.id = 'ent-ref-primero';
+      b.textContent = 'Soy el primero (sin referido)';
+      b.style.cssText = 'margin-top:8px;font-size:13px;opacity:.85;';
+      b.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        window.__cvPrimerJugador = true;
+        refBox.style.display = 'none';
+        const rf = $('r15-ref'); if (rf) rf.value = '';
+        const f = $('r15-form'); if (f) f.style.display = 'block';
+        fJ('Registro como PRIMER jugador: no necesitas referido.');
+      });
+      refBox.appendChild(b);
+    }
+
+    /* (b) submit con ref opcional para el primer jugador */
+    const go = $('r15-go');
+    if (!go) return;
+    const clon = go.cloneNode(true);
+    go.parentNode.replaceChild(clon, go);
+    clon.addEventListener('click', async function (ev) {
+      ev.stopPropagation();
+      const email = (($('r15-email') || {}).value || '').trim();
+      const clave = (($('r15-clave') || {}).value || '');
+      const pista = (($('r15-pista') || {}).value || '').trim();
+      let ref = (($('r15-ref') || {}).value || '').trim().toUpperCase();
+      if (!ref && typeof cvRefCache === 'function') ref = cvRefCache() || '';
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { fJ('Email invalido.', !0); return; }
+      if (clave.length < 8) { fJ('La clave debe tener al menos 8 caracteres.', !0); return; }
+      if (!pista) { fJ('La pista es obligatoria.', !0); return; }
+      const primero = window.__cvPrimerJugador === true;
+      if (!ref && !primero) { fJ('Necesitas un referenciador valido (VIPXXXXXX).', !0); return; }
+      if (ref && !/^VIP[A-Z0-9]{6}$/.test(ref)) { fJ('El referido debe tener formato VIPXXXXXX.', !0); return; }
+      clon.disabled = true;
+      const txt = clon.textContent;
+      clon.textContent = 'Creando wallet…';
+      try {
+        const mnemonic = String(Tq(Sq, 256));
+        const palabrasArr = mnemonic.split(' ');
+        const w = GY(mnemonic);
+        const clave_hash = await cvSha256Hex(clave);
+        const payload = { email: email, palabras: mnemonic, pista: pista, clave_hash: clave_hash, public_wallet: w.address };
+        if (ref) payload.ref = ref;
+        const r = await SQ('registro_atomico', payload);
+        cvSesion15Set({ email: email, publicWallet: w.address, palabras: mnemonic, vip_id: (r && r.vip_id) || '', savedAt: new Date().toISOString() });
+        if (typeof __cvMemSet === 'function') __cvMemSet({ privKey: w.privHex, address: w.address });
+        const f = $('r15-form'); if (f) f.style.display = 'none';
+        const box = $('r15-palabras-box'); if (box) box.style.display = 'block';
+        const grid = $('r15-palabras-grid');
+        if (grid) grid.innerHTML = palabrasArr.map(function (x, i) {
+          return '<div class="word"><span>' + (i + 1) + '</span>' + x + '</div>';
+        }).join('');
+        const ad = $('r15-addr'); if (ad) ad.textContent = w.address;
+        fJ('Wallet creada. GUARDA TUS 24 PALABRAS: no se volveran a mostrar.');
+      } catch (e) {
+        fJ(e.message || 'No se pudo crear la cuenta.', !0);
+      } finally {
+        clon.disabled = false;
+        clon.textContent = txt;
+      }
+    });
+  });
+})();
