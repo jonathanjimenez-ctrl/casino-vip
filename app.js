@@ -3784,3 +3784,56 @@ async function cvEntrarSalaV13() {
     setTimeout(miRenderEquipo, 1200);
   });
 })();
+
+
+/* =====================================================================
+   v1.26 (29-Dic 2026, Z.ai) — verificar_ref con DEGRADACION ELEGANTE.
+   Preparacion para la conmutacion al hub: si el server del otro lado
+   todavia no tiene la accion verificar_ref (E_ACTION / 'Accion
+   desconocida'), el cliente NO bloquea el registro: degrada a la
+   validacion de formato (comportamiento pre-v1.24) y el server
+   rechazara al final si el ref no existe. Si la accion EXISTE, se
+   exige existencia (v1.24). Cuando el hub gane verificar_ref, este
+   modulo funciona igual en ambos lados sin cambios.
+   ===================================================================== */
+(function () {
+  function $(id) { return document.getElementById(id); }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    const bOk = $('ent-ref-ok');
+    if (!bOk) return;
+    const clon = bOk.cloneNode(true);
+    bOk.parentNode.replaceChild(clon, bOk);
+    clon.addEventListener('click', async function (ev) {
+      ev.stopPropagation();
+      const id = (($('ent-ref-input') || {}).value || '').trim().toUpperCase();
+      if (!/^VIP[A-Z0-9]{6}$/.test(id)) { fJ('ID invalido: formato VIPXXXXXX.', !0); return; }
+      clon.disabled = true;
+      let modo = 'desconocido';
+      try {
+        const r = await SQ('verificar_ref', { ref: id });
+        modo = (r && r.existe) ? 'existe' : 'no_existe';
+      } catch (e) {
+        const m = e.message || '';
+        if (m.indexOf('E_ACTION') !== -1 || m.indexOf('Accion desconocida') !== -1 || m.indexOf('desconocida') !== -1) {
+          modo = 'sin_verificacion';
+        } else {
+          modo = 'error';
+          fJ(m || 'No se pudo verificar el referido.', !0);
+        }
+      } finally { clon.disabled = false; }
+      if (modo === 'no_existe') {
+        fJ('Ese ID de referido no existe: revisa mayusculas o pidele su ID a quien te invito.', !0);
+        return;
+      }
+      if (modo === 'error') return;
+      if (typeof cvRefSet === 'function') cvRefSet(id);
+      const rf = $('r15-ref'); if (rf) rf.value = id;
+      const box = $('ent-ref-box'); if (box) box.style.display = 'none';
+      const f = $('r15-form'); if (f) f.style.display = 'block';
+      fJ(modo === 'sin_verificacion'
+        ? 'Referido aceptado (el server aun no verifica existencia: se validara al registrar).'
+        : 'Referido verificado. Completa tus datos.');
+    });
+  });
+})();
