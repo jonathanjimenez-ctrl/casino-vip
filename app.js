@@ -4266,3 +4266,133 @@ async function cvEntrarSalaV13() {
     }, 1500);
   });
 })();
+
+
+/* =====================================================================
+   v1.32 (29-Dic 2026, Z.ai) — Redonda de robustez (reportes Jonathan):
+   (1) CERRAR SESION y BORRAR con DELEGACION: los listeners van en
+       document (no en el boton) para sobrevivir a re-inyecciones de la
+       tarjeta dinamica del saldo — antes la re-inyeccion revivia el
+       handler viejo con el mensaje de 'borra del dispositivo'.
+   (2) EXPORT SIEMPRE CON CLAVE: el camino de sesion-privkey (v1.25)
+       mostraba la clave SIN verificar nada — se metia una clave
+       erronea y la daba igual. Ahora TODOS los caminos verifican la
+       clave contra el server (verificar_clave) antes de mostrar nada.
+   (3) REFERIDOS: si el server responde E_NO_REGISTRADO para la wallet
+       de la sesion, se muestra UN MENSAJE CLARO (sesion anterior al
+       reset -> usa Recuperar/Registrarme) en vez del prompt generico
+       en silencio; errores transitorios -> reintento automatico.
+   ===================================================================== */
+(function () {
+  function $(id) { return document.getElementById(id); }
+  function sesGet() {
+    try { const r = localStorage.getItem('cv_sesion_priv'); return r ? JSON.parse(r) : null; } catch (e) { return null; }
+  }
+  function sha256Hex(texto) {
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto)).then(function (buf) {
+      return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    /* (1) DELEGACION global: sobrevive a re-inyecciones de la tarjeta */
+    document.addEventListener('click', function (ev) {
+      const t = ev.target;
+      if (!(t instanceof Element)) return;
+      if (t.id === 'abv115-cerrar' || t.closest && t.closest('#abv115-cerrar')) {
+        ev.stopPropagation();
+        if (!confirm('Cerrar sesion en este dispositivo?')) return;
+        try { localStorage.removeItem('cv_sesion_priv'); } catch (e) {}
+        try { localStorage.removeItem('cv_wallet_v1'); } catch (e) {}
+        try { sessionStorage.removeItem('cv_privkey'); } catch (e) {}
+        if (typeof window.__cvMemOlvidar === 'function') window.__cvMemOlvidar();
+        fJ('Sesion cerrada.');
+        setTimeout(function () { location.reload(); }, 600);
+      }
+      if (t.id === 'a-wipe' || t.closest && t.closest('#a-wipe')) {
+        try { sessionStorage.removeItem('cv_privkey'); } catch (e) {}
+        setTimeout(function () { location.reload(); }, 800);
+      }
+    }, true);
+  });
+
+  /* (2) export con verificacion en TODOS los caminos (re-wire diferido) */
+  document.addEventListener('DOMContentLoaded', function () {
+    setTimeout(function () {
+      const xbtn = $('x-priv-btn');
+      if (!xbtn) return;
+      const cx = xbtn.cloneNode(true);
+      xbtn.parentNode.replaceChild(cx, xbtn);
+      cx.addEventListener('click', async function () {
+        const ses = sesGet();
+        const addr = (ses && ses.publicWallet) || '';
+        const clave = (($('x-clave') || {}).value || '');
+        if (!clave) { fJ('Introduce tu clave de seguridad para ver la clave privada.', !0); return; }
+        let privHex = null;
+        try {
+          /* verificacion SIEMPRE contra el server (cualquier tipo de sesion) */
+          const clave_hash = await sha256Hex(clave);
+          if (!addr) { fJ('No hay sesion activa.', !0); return; }
+          const vr = await SQ('verificar_clave', { public_wallet: addr, clave_hash: clave_hash });
+          if (!vr || !vr.valida) throw new Error('Clave incorrecta para esta wallet.');
+          /* clave correcta -> de donde saco la privkey? */
+          let privSes = null;
+          try { privSes = sessionStorage.getItem('cv_privkey'); } catch (e) {}
+          if (privSes) {
+            privHex = privSes;
+          } else if (ses && ses.palabras) {
+            const w = GY(ses.palabras);
+            privHex = w.privHex;
+          } else {
+            const y = (typeof YY === 'function') ? YY() : null;
+            if (!y || !y.blob) { fJ('La clave es correcta pero este dispositivo no tiene la wallet guardada (usa Recuperar en otro paso).', !0); return; }
+            const b = await qY(y.blob, clave);
+            privHex = b.privKey;
+          }
+        } catch (e) {
+          fJ(e.message || 'Clave incorrecta.', !0);
+          return;
+        }
+        if (!privHex) { fJ('No se pudo obtener la clave privada.', !0); return; }
+        const box = $('x-priv-box'); if (box) box.style.display = 'block';
+        const ta = $('x-priv-value'); if (ta) ta.value = privHex;
+        const ad = $('x-priv-addr'); if (ad) ad.textContent = addr;
+        const xc = $('x-clave'); if (xc) xc.value = '';
+        fJ('Clave privada verificada y mostrada. No la compartas.');
+      });
+    }, 1500);
+  });
+
+  /* (3) referidos: mensaje claro si la wallet de la sesion no existe */
+  document.addEventListener('DOMContentLoaded', function () {
+    let reintento = 0;
+    function render() {
+      const panel = $('ref-panel'), noReg = $('ref-no-reg');
+      if (!panel || !noReg) return;
+      const ses = sesGet();
+      const addr = (ses && ses.publicWallet) || '';
+      if (!addr) return; /* sin sesion: deja el prompt nativo */
+      SQ('perfil', { wallet: addr }).then(function (perf) {
+        reintento = 0;
+        if (!perf || !perf.id) throw new Error('E_NO_REGISTRADO');
+        noReg.style.display = 'none';
+        panel.style.display = 'block';
+      }).catch(function (e) {
+        const m = e.message || '';
+        if (m.indexOf('E_NO_REGISTRADO') !== -1 || m.indexOf('no esta registrada') !== -1) {
+          reintento = 0;
+          panel.style.display = 'none';
+          noReg.style.display = 'block';
+          const mm = $('ref-no-reg-msg');
+          if (mm) mm.textContent = 'La wallet de esta sesion NO esta registrada (probablemente es de antes del reset del 29-Dic). Cierra sesion y entra de nuevo con tu clave privada (Recuperar) o registreate.';
+        } else if (reintento < 2) {
+          reintento += 1;
+          setTimeout(render, 2500);
+        }
+      });
+    }
+    const tabR = $('tab-referidos');
+    if (tabR) tabR.addEventListener('click', function () { setTimeout(render, 500); });
+    setTimeout(render, 900);
+  });
+})();
