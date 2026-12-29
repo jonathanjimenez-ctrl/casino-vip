@@ -3652,6 +3652,11 @@ async function cvEntrarSalaV13() {
       return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
     });
   }
+  function sha256Hex(texto) {
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto)).then(function (buf) {
+      return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+    });
+  }
   function sesGet() {
     try { const r = localStorage.getItem('cv_sesion_priv'); return r ? JSON.parse(r) : null; } catch (e) { return null; }
   }
@@ -4247,11 +4252,19 @@ async function cvEntrarSalaV13() {
       sec.id = 'cfg-actividad';
       sec.style.cssText = 'border-top:1px solid #333;margin-top:14px;padding-top:12px;';
       sec.innerHTML = '<h2 style="margin:0 0 6px 0">Actividad de tu cuenta</h2>' +
-        '<p class="muted" style="font-size:12px;margin:0 0 8px 0;">Huella de seguridad: logins, recuperaciones y verificaciones de clave sobre tu wallet. Si ves intentos que no hiciste, alguien esta probando tu cuenta.</p>' +
-        '<div id="cfg-actividad-lista" class="muted" style="font-size:13px;">Cargando…</div>';
+        '<p class="muted" style="font-size:12px;margin:0 0 8px 0;">Huella de seguridad: logins, recuperaciones y verificaciones de clave sobre tu wallet. Si ves intentos que no hiciste, alguien esta probando tu cuenta. Solo tu clave la desbloquea.</p>' +
+        '<input type="password" id="cfg-act-clave" placeholder="Clave de seguridad" style="width:100%;margin:4px 0;" />' +
+        '<button class="btn secondary" id="cfg-act-go" style="margin:4px 0;">Ver actividad</button>' +
+        '<div id="cfg-actividad-lista" class="muted" style="font-size:13px;"></div>';
       cont.appendChild(sec);
       const lista = $('cfg-actividad-lista');
-      SQ('mis_logs', { public_wallet: addr }).then(function (r) {
+      const bAct = $('cfg-act-go');
+      if (bAct) bAct.addEventListener('click', async function () {
+        const clave = (($('cfg-act-clave') || {}).value || '');
+        if (!clave) { lista.textContent = 'Introduce tu clave de seguridad.'; return; }
+        lista.textContent = 'Cargando…';
+        const clave_hash = await sha256Hex(clave);
+        SQ('mis_logs', { public_wallet: addr, clave_hash: clave_hash }).then(function (r) {
         const evs = (r && r.eventos) || [];
         if (!evs.length) { lista.textContent = 'Sin actividad registrada todavia.'; return; }
         const ICONO = { login_ok: '✅', login_fallo: '⛔', recuperacion_ok: '✅', recuperacion_fallo: '⛔', clave_ok: '✅', clave_fallo: '⛔', registro_ok: '✅' };
@@ -4260,8 +4273,9 @@ async function cvEntrarSalaV13() {
           const nombre = String(e.evento || '').replace('_', ' ');
           return '<div class="kv"><span>' + icono + ' ' + nombre + '</span><b>' + String(e.creado || '').replace('T', ' ').replace('Z', ' UTC') + '</b></div>';
         }).join('');
-      }).catch(function (e) {
-        lista.textContent = 'No se pudo leer la actividad: ' + (e.message || 'error');
+        }).catch(function (er) {
+          lista.textContent = er.message || 'Clave incorrecta.';
+        });
       });
     }, 1500);
   });
