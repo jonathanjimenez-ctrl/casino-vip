@@ -3864,15 +3864,24 @@ async function cvEntrarSalaV13() {
     fJ('Tu sesion era de una cuenta que ya no existe (borrada en el reset del 29-Dic). Entra de nuevo con tu clave privada.', !0);
     setTimeout(function () { location.reload(); }, 2500);
   }
+  let _fallosPerfil = 0;
   function checaSesion() {
     const ses = sesGet();
     if (!ses || !ses.publicWallet) return;
-    SQ('perfil', { wallet: ses.publicWallet }).then(function (p) {
-      /* ok: existe */
+    SQ('perfil', { wallet: ses.publicWallet }).then(function () {
+      _fallosPerfil = 0;
     }).catch(function (e) {
       const m = e.message || '';
-      if (m.indexOf('E_NO_REGISTRADO') !== -1 || m.indexOf('no esta registrada') !== -1) cerrarSesionMuerta();
-      /* errores de red: no desloguear (podria ser el tunel caido) */
+      if (m.indexOf('E_NO_REGISTRADO') !== -1 || m.indexOf('no esta registrada') !== -1) {
+        _fallosPerfil += 1;
+        if (_fallosPerfil === 1) {
+          fJ('Aviso: el server no reconocio la wallet (intento 1 de 2). Si se repite, la sesion se cerrara.', !0);
+        } else {
+          cerrarSesionMuerta();
+        }
+      } else {
+        _fallosPerfil = 0;
+      }
     });
   }
 
