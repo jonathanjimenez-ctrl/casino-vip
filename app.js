@@ -4603,21 +4603,31 @@ async function cvEntrarSalaV13() {
         '<div class="card"><h2>Mis jugadas</h2><div id="mc-jugadas"></div></div>';
       main.parentNode.insertBefore(sec, main);
     }
-    /* Gq ampliado (global) con la pestana cuenta */
-    if (typeof window.Gq === 'function' || window.Gq) {
-      window.Gq = function (J) {
-        for (let Q of ['crear', 'acceso', 'recuperar', 'info', 'cuenta', 'salas', 'referidos']) {
-          const tb = $('tab-' + Q);
-          if (tb) tb.classList.toggle('active', Q === J);
-          const v = $('view-' + Q); if (v) v.style.display = Q === J ? 'block' : 'none';
-        }
-        if (J === 'salas' && typeof cvRefrescaSalas === 'function') cvRefrescaSalas();
-        if (J === 'referidos' && typeof cvRefrescaReferidos === 'function') cvRefrescaReferidos();
-        if (J === 'cuenta') cargaCuenta();
-      };
-      const bT = $('tab-cuenta');
-      if (bT) bT.addEventListener('click', function () { try { window.Gq('cuenta'); } catch (e) {} });
+    /* v1.36: Gq es 'function Gq' declarada en el modulo base — window.Gq NO
+       existe, la redefinicion nunca aplico ('le doy y no pasa nada').
+       Switching AUTOCONTENIDO para Mi Cuenta + ocultar al elegir otra pestana. */
+    function activaCuenta() {
+      for (let Q of ['crear', 'acceso', 'recuperar', 'info', 'cuenta', 'salas', 'referidos']) {
+        const tb = $('tab-' + Q);
+        if (tb) tb.classList.toggle('active', Q === 'cuenta');
+        const v = $('view-' + Q);
+        if (v) v.style.display = Q === 'cuenta' ? 'block' : 'none';
+      }
+      cargaCuenta();
     }
+    const bT = $('tab-cuenta');
+    if (bT) bT.addEventListener('click', function (ev) { ev.stopPropagation(); activaCuenta(); });
+    document.addEventListener('click', function (ev) {
+      const t = ev.target;
+      if (!(t instanceof Element)) return;
+      const tab = t.closest ? t.closest('[id^="tab-"]') : null;
+      if (tab && tab.id && tab.id !== 'tab-cuenta') {
+        const vc = $('view-cuenta');
+        if (vc) vc.style.display = 'none';
+        const tbc = $('tab-cuenta');
+        if (tbc) tbc.classList.remove('active');
+      }
+    }, true);
     setInterval(function () {
       const v = $('view-cuenta');
       if (v && v.style.display === 'block') cargaCuenta();
