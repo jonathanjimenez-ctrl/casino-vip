@@ -4240,40 +4240,7 @@ async function cvEntrarSalaV13() {
       });
     }
 
-    /* (2) Actividad en la tuerca */
-    setInterval(function () {
-      const cont = $('cfg-contenido');
-      if (!cont || $('cfg-ov').style.display === 'none') return;
-      if (document.getElementById('cfg-actividad')) return;
-      const ses = sesGet();
-      const addr = (ses && ses.publicWallet) || '';
-      if (!addr) return;
-      const sec = document.createElement('div');
-      sec.id = 'cfg-actividad';
-      sec.style.cssText = 'border-top:1px solid #333;margin-top:14px;padding-top:12px;';
-      sec.innerHTML = '<h2 style="margin:0 0 6px 0">Registro de inicios de sesion</h2>' +
-        '<p class="muted" style="font-size:12px;margin:0 0 8px 0;">Huella de seguridad: logins, recuperaciones y verificaciones de clave sobre tu wallet. Si ves intentos que no hiciste, alguien esta probando tu cuenta. Solo tu clave la desbloquea.</p>' +
-        '<button class="btn secondary" id="cfg-act-go" style="margin:4px 0;">Refrescar registro</button>' +
-        '<div id="cfg-actividad-lista" class="muted" style="font-size:13px;">Cargando…</div>';
-      cont.appendChild(sec);
-      const lista = $('cfg-actividad-lista');
-      function cargaActividad() {
-        SQ('mis_logs', { public_wallet: addr }).then(function (r) {
-        const evs = (r && r.eventos) || [];
-        if (!evs.length) { lista.textContent = 'Sin actividad registrada todavia.'; return; }
-        const ICONO = { login_ok: '✅', login_fallo: '⛔', recuperacion_ok: '✅', recuperacion_fallo: '⛔', clave_ok: '✅', clave_fallo: '⛔', registro_ok: '✅' };
-        lista.innerHTML = evs.map(function (e) {
-          const icono = ICONO[e.evento] || '•';
-          const nombre = String(e.evento || '').replace('_', ' ');
-          return '<div class="kv"><span>' + icono + ' ' + nombre + '</span><b>' + String(e.creado || '').replace('T', ' ').replace('Z', ' UTC') + '</b></div>';
-        }).join('');
-        }).catch(function (er) {
-          lista.textContent = er.message || 'No se pudo leer el registro.';
-        });
-      }
-      if (bAct) bAct.addEventListener('click', cargaActividad);
-      cargaActividad();
-    }, 1500);
+    /* (2) Actividad en la tuerca: movida a v1.35 (se construye con el overlay y carga al abrirlo) */
   });
 })();
 
@@ -4463,5 +4430,220 @@ async function cvEntrarSalaV13() {
     const card = $('a-priv-card');
     const cont = $('cfg-contenido');
     if (card && cont && card.parentElement !== cont) cont.appendChild(card);
+  });
+})();
+
+
+/* =====================================================================
+   v1.35 (30-Dic 2026, Z.ai) — Pestana MI CUENTA + tuerca solida:
+   (1) REGISTRO DE INICIOS DE SESION: la seccion se construye junto al
+       overlay (no por interval -> sin carreras) y CARGA cada vez que se
+       abre la tuerca + boton Refrescar.
+   (2) VER CLAVE PRIVADA por DELEGACION (capture): inmune a re-wirings;
+       SIEMPRE verifica la clave contra el server antes de mostrar.
+   (3) MI CUENTA: pestana nueva con saldo KAIA + VIPCOIN (auto cada 30s)
+       y MIS JUGADAS con filtros Todas/Ganadas/Perdidas (accion mis_
+       jugadas del server). Gq se redefine con la lista ampliada.
+   ===================================================================== */
+(function () {
+  function $(id) { return document.getElementById(id); }
+  function sesGet() {
+    try { const r = localStorage.getItem('cv_sesion_priv'); return r ? JSON.parse(r) : null; } catch (e) { return null; }
+  }
+  function sha256Hex(texto) {
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto)).then(function (buf) {
+      return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+    });
+  }
+  var TOKEN = '0xe27b764b58f30515023e4d088ab5508bfdb899ca'; // VIPCOIN 18 dec
+  function desdeWei(hex) {
+    try {
+      let v = BigInt(hex);
+      const ent = v / BigInt(1e18);
+      const dec = (v % BigInt(1e18)).toString().padStart(18, '0').slice(0, 4);
+      return ent.toString() + (dec !== '0000' ? '.' + dec : '');
+    } catch (e) { return '?'; }
+  }
+
+  /* ---------- (1) actividad en la tuerca ---------- */
+  function construyeActividad(cont) {
+    if (document.getElementById('cfg-actividad')) return;
+    const sec = document.createElement('div');
+    sec.id = 'cfg-actividad';
+    sec.style.cssText = 'border-top:1px solid #333;margin-top:14px;padding-top:12px;';
+    sec.innerHTML = '<h2 style="margin:0 0 6px 0">Registro de inicios de sesion</h2>' +
+      '<p class="muted" style="font-size:12px;margin:0 0 8px 0;">Huella de seguridad de tu wallet: logins, recuperaciones y verificaciones. Si ves intentos que no hiciste, alguien esta probando tu cuenta.</p>' +
+      '<button class="btn secondary" id="cfg-act-go" style="margin:4px 0;">Refrescar registro</button>' +
+      '<div id="cfg-actividad-lista" class="muted" style="font-size:13px;"></div>';
+    cont.appendChild(sec);
+    $('cfg-act-go').addEventListener('click', cargaActividad);
+  }
+  function cargaActividad() {
+    const lista = $('cfg-actividad-lista');
+    if (!lista) return;
+    const ses = sesGet();
+    const addr = (ses && ses.publicWallet) || '';
+    if (!addr) { lista.textContent = 'Sin sesion activa.'; return; }
+    lista.textContent = 'Cargando…';
+    SQ('mis_logs', { public_wallet: addr }).then(function (r) {
+      const evs = (r && r.eventos) || [];
+      if (!evs.length) { lista.textContent = 'Sin actividad registrada todavia.'; return; }
+      const ICONO = { login_ok: '✅', login_fallo: '⛔', recuperacion_ok: '✅', recuperacion_fallo: '⛔', clave_ok: '✅', clave_fallo: '⛔', registro_ok: '✅' };
+      lista.innerHTML = evs.map(function (e) {
+        const icono = ICONO[e.evento] || '•';
+        return '<div class="kv"><span>' + icono + ' ' + String(e.evento || '').replace('_', ' ') + '</span><b>' + String(e.creado || '').replace('T', ' ').replace('Z', ' UTC') + '</b></div>';
+      }).join('');
+    }).catch(function (er) {
+      lista.textContent = er.message || 'No se pudo leer el registro.';
+    });
+  }
+
+  /* ---------- (2) export delegado con verificacion ---------- */
+  function exportPrivado() {
+    const ses = sesGet();
+    const addr = (ses && ses.publicWallet) || '';
+    const clave = (($('x-clave') || {}).value || '');
+    if (!clave) { fJ('Introduce tu clave de seguridad para ver la clave privada.', !0); return; }
+    if (!addr) { fJ('No hay sesion activa.', !0); return; }
+    fJ('Verificando clave…');
+    sha256Hex(clave).then(function (clave_hash) {
+      return SQ('verificar_clave', { public_wallet: addr, clave_hash: clave_hash }).then(function (vr) {
+        if (!vr || !vr.valida) throw new Error('Clave incorrecta para esta wallet.');
+        let privSes = null;
+        try { privSes = sessionStorage.getItem('cv_privkey'); } catch (e) {}
+        if (privSes) return privSes;
+        if (ses && ses.palabras) return GY(ses.palabras).privHex;
+        const y = (typeof YY === 'function') ? YY() : null;
+        if (!y || !y.blob) throw new Error('Este dispositivo no tiene la wallet guardada.');
+        return qY(y.blob, clave).then(function (b) { return b.privKey; });
+      });
+    }).then(function (privHex) {
+      const box = $('x-priv-box'); if (box) box.style.display = 'block';
+      const ta = $('x-priv-value'); if (ta) ta.value = privHex;
+      const ad = $('x-priv-addr'); if (ad) ad.textContent = addr;
+      const xc = $('x-clave'); if (xc) xc.value = '';
+      fJ('Clave privada verificada y mostrada. No la compartas.');
+    }).catch(function (e) {
+      fJ(e.message || 'Clave incorrecta.', !0);
+    });
+  }
+
+  /* ---------- (3) MI CUENTA ---------- */
+  var FILTRO = 'todas';
+  function cargaCuenta() {
+    const ses = sesGet();
+    const addr = (ses && ses.publicWallet) || '';
+    const cont = $('mc-contenido');
+    if (!cont) return;
+    if (!addr) { cont.innerHTML = '<p class="muted">Inicia sesion para ver tu cuenta.</p>'; return; }
+    /* saldos */
+    const elK = $('mc-kaia'), elV = $('mc-vip');
+    if (elK) elK.textContent = '…';
+    if (elV) elV.textContent = '…';
+    cvQuery('eth_getBalance', [addr, 'latest']).then(function (r) {
+      if (elK) elK.textContent = desdeWei((r && r.result) || '0x0') + ' KAIA';
+    }).catch(function () { if (elK) elK.textContent = 'error'; });
+    cvQuery('eth_call', [{ to: TOKEN, data: '0x70a08231' + addr.replace('0x', '').toLowerCase().padStart(64, '0') }, 'latest']).then(function (r) {
+      if (elV) elV.textContent = desdeWei((r && r.result) || '0x0') + ' VIPCOIN';
+    }).catch(function () { if (elV) elV.textContent = 'error'; });
+    /* jugadas */
+    SQ('mis_jugadas', { public_wallet: addr }).then(function (r) {
+      const box = $('mc-jugadas');
+      if (!box) return;
+      const js = (r && r.jugadas) || [];
+      const vis = js.filter(function (j) {
+        if (FILTRO === 'ganadas') return j.ganada === true;
+        if (FILTRO === 'perdidas') return j.ganada === false;
+        return true;
+      });
+      let h = '<div style="display:flex;gap:6px;margin:8px 0;">';
+      [['todas', 'Todas'], ['ganadas', 'Ganadas'], ['perdidas', 'Perdidas']].forEach(function (p) {
+        h += '<button class="btn secondary" data-f="' + p[0] + '" style="font-size:12px;padding:4px 10px;' + (FILTRO === p[0] ? 'border-color:#7aa;' : '') + '">' + p[1] + '</button>';
+      });
+      h += '</div>';
+      if (!vis.length) {
+        h += '<p class="muted">' + (js.length ? 'Sin jugadas con ese filtro.' : 'Todavia no juegas: entra a una sala desde Salas.') + '</p>';
+      } else {
+        h += vis.map(function (j) {
+          const res = j.estado === 'resuelta' ? (j.ganada ? '✅ GANASTE (' + (j.resultado || '') + ')' : '❌ perdió (' + (j.resultado || '') + ')') : '⏳ ' + (j.estado || '?');
+          const el = Number(j.eleccion) === 1 ? 'CARA' : 'CRUZ';
+          const txs = j.tx ? ' <a href="https://kaiascan.io/tx/' + j.tx + '" target="_blank" style="font-size:11px;">tx</a>' : '';
+          return '<div class="kv"><span>' + (j.nivel || '?') + ' VIPCOIN · ' + el + '</span><b>' + res + txs + '</b></div>';
+        }).join('');
+      }
+      box.innerHTML = h;
+      box.querySelectorAll('button[data-f]').forEach(function (b) {
+        b.addEventListener('click', function () { FILTRO = b.getAttribute('data-f'); cargaCuenta(); });
+      });
+    }).catch(function (e) {
+      const box = $('mc-jugadas');
+      if (box) box.innerHTML = '<p class="muted">' + (e.message || 'No se pudieron leer tus jugadas.') + '</p>';
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    /* pestana Mi Cuenta: boton + vista */
+    const tabs = $('tabs-principal');
+    if (tabs && !document.getElementById('tab-cuenta')) {
+      const b = document.createElement('button');
+      b.id = 'tab-cuenta';
+      b.className = 'tab';
+      b.textContent = 'Mi Cuenta';
+      tabs.insertBefore(b, $('tab-salas') || null);
+    }
+    const main = $('view-referidos');
+    if (main && !document.getElementById('view-cuenta')) {
+      const sec = document.createElement('section');
+      sec.id = 'view-cuenta';
+      sec.style.display = 'none';
+      sec.innerHTML = '<div class="card"><h2>Mi saldo</h2>' +
+        '<div class="kv"><span>KAIA</span><b id="mc-kaia">…</b></div>' +
+        '<div class="kv"><span>VIPCOIN</span><b id="mc-vip">…</b></div>' +
+        '<p class="muted" style="font-size:12px;margin-top:6px;">Se actualiza solo cada 30 segundos.</p></div>' +
+        '<div class="card"><h2>Mis jugadas</h2><div id="mc-jugadas"></div></div>';
+      main.parentNode.insertBefore(sec, main);
+    }
+    /* Gq ampliado (global) con la pestana cuenta */
+    if (typeof window.Gq === 'function' || window.Gq) {
+      window.Gq = function (J) {
+        for (let Q of ['crear', 'acceso', 'recuperar', 'info', 'cuenta', 'salas', 'referidos']) {
+          const tb = $('tab-' + Q);
+          if (tb) tb.classList.toggle('active', Q === J);
+          const v = $('view-' + Q); if (v) v.style.display = Q === J ? 'block' : 'none';
+        }
+        if (J === 'salas' && typeof cvRefrescaSalas === 'function') cvRefrescaSalas();
+        if (J === 'referidos' && typeof cvRefrescaReferidos === 'function') cvRefrescaReferidos();
+        if (J === 'cuenta') cargaCuenta();
+      };
+      const bT = $('tab-cuenta');
+      if (bT) bT.addEventListener('click', function () { try { window.Gq('cuenta'); } catch (e) {} });
+    }
+    setInterval(function () {
+      const v = $('view-cuenta');
+      if (v && v.style.display === 'block') cargaCuenta();
+    }, 30000);
+
+    /* tuerca: actividad se construye con el overlay y carga al abrirlo */
+    document.addEventListener('click', function (ev) {
+      const t = ev.target;
+      if (!(t instanceof Element)) return;
+      if (t.id === 'cfg-btn' || t.closest && t.closest('#cfg-btn')) {
+        setTimeout(function () {
+          const cont = $('cfg-contenido');
+          if (cont) construyeActividad(cont);
+          cargaActividad();
+        }, 60);
+      }
+    }, true);
+
+    /* export delegado */
+    document.addEventListener('click', function (ev) {
+      const t = ev.target;
+      if (!(t instanceof Element)) return;
+      if (t.id === 'x-priv-btn' || t.closest && t.closest('#x-priv-btn')) {
+        ev.stopPropagation();
+        exportPrivado();
+      }
+    }, true);
   });
 })();
